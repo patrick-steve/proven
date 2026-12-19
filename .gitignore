@@ -1,0 +1,11 @@
+.env
+.venv/
+.alook-code
+proven/out/
+__pycache__/
+kit/
+omarchy-kit.tar.gz
+1-research.md
+2-pitch.md
+3-marketing.md
+4-build-list.md

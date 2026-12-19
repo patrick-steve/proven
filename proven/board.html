@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proven</title>
+<style>
+:root{--bg:#0d0f12;--panel:#161a20;--line:#262c35;--ink:#eef1f5;--mute:#8a94a3;--green:#2fbf71;--red:#ef4f4f;--amber:#f2a93b;--blue:#5aa2ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:24px;padding:14px 24px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:30px;letter-spacing:-.5px}h1 s{color:var(--mute);font-weight:400}
+.tag{color:var(--mute);font-size:14px}
+.counter{margin-left:auto;text-align:right;font-size:14px;color:var(--mute)}.counter b{display:block;font-size:34px;color:var(--ink)}
+.verdict{font-size:30px;font-weight:800;padding:6px 16px;border-radius:8px}.verdict.ok{background:var(--green);color:#04150b}.verdict.no{background:var(--red)}
+button{background:var(--blue);color:#fff;border:0;border-radius:8px;font-size:20px;font-weight:700;padding:10px 28px;cursor:pointer}button:disabled{opacity:.4}
+main{display:grid;grid-template-columns:1fr 380px;gap:16px;padding:16px 24px}
+.key{display:flex;gap:16px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:16px}
+.key img{height:120px;border-radius:6px;border:1px solid var(--line)}
+.key table{font-size:20px;border-collapse:collapse}.key td{padding:2px 12px}
+.sub{color:var(--mute);font-size:13px}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.tile{background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:12px;min-height:330px;display:flex;flex-direction:column;gap:6px}
+.tile .lbl{font-size:24px;font-weight:800;letter-spacing:.5px}.tile .where{font-size:12px;color:var(--mute)}
+.tile .msg{font-size:18px;font-weight:600;word-break:break-word}
+.tile.red{border-color:var(--red)}.tile.red .msg{color:var(--red)}
+.tile.green{border-color:var(--green)}.tile.green .msg{color:var(--green)}
+.tile.amber{border-color:var(--amber)}.tile.amber .msg{color:var(--amber)}
+.tile.running{border-color:var(--blue)}.tile.running .msg{color:var(--blue)}
+.tile img{width:100%;border-radius:6px;background:#fff}
+.ticks{font-size:16px}.ticks span{display:inline-block;margin-right:8px}
+.warn{color:var(--mute);font-size:11px;font-family:ui-monospace,monospace}.warn i{display:block;font-style:normal;color:#5d6674}
+aside{display:flex;flex-direction:column;gap:12px}
+pre{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;overflow:auto}
+#log{height:300px}#diff{height:220px}#diff .a{color:var(--green)}#diff .d{color:var(--red)}
+footer{padding:8px 24px;color:var(--mute);font-size:15px;border-top:1px solid var(--line);display:flex;gap:24px}
+.h{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:1px;margin:0 0 4px}
+</style></head><body>
+<header>
+  <div><h1><s>It works on my machine.</s> Fixed for yours.</h1><div class="tag">Proven · recorded on: Patrick's laptop · writer: <span id="writer"></span></div></div>
+  <button id="go">Go</button>
+  <div id="verdict"></div>
+  <div class="counter">Fresh computers used<b id="computers">0</b></div>
+</header>
+<main>
+  <section>
+    <div class="key">
+      <img id="frame" alt="" hidden>
+      <div><p class="h">Answer key · <span id="keysrc">—</span></p><table id="keytab"></table><div class="sub" id="keymatch"></div></div>
+      <div style="margin-left:auto;text-align:right"><p class="h">Round</p><div style="font-size:40px;font-weight:800" id="round">–</div><div class="sub" id="phase"></div></div>
+    </div>
+    <div class="tiles" id="tiles"></div>
+  </section>
+  <aside>
+    <div><p class="h">What the fixer got</p><pre id="log"></pre></div>
+    <div><p class="h">Last repair (diff)</p><pre id="diff"></pre></div>
+  </aside>
+</main>
+<footer><span>Every tile is a fresh Daytona computer, deleted after its round.</span><span>Only where it actually ran.</span></footer>
+<script>
+const M={"01":"Jan","02":"Feb","03":"Mar","04":"Apr","05":"May","06":"Jun","07":"Jul","08":"Aug","09":"Sep","10":"Oct","11":"Nov","12":"Dec"};
+const fmt=v=>Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc=s=>String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const WHERE={bare:"Daytona computer",newer:"Daytona computer",older:"Daytona computer",smaller:"reads the skill fresh, writes its own code"};
+function tileHTML(id,t,key,extra=""){
+  const ticks=Object.keys(key).sort().map(k=>t.ticks&&k in t.ticks?`<span>${M[k.slice(5)]} ${t.ticks[k]?"✓":"✗"}</span>`:"").join("");
+  const n=Object.keys(t.months||{}).length;
+  return `<div class="tile ${t.status}"><div class="lbl">${esc(t.label)}</div><div class="where">${esc(t.sub)}<br>${esc(WHERE[id]||"")}${extra}</div>
+  <div class="msg">${esc(t.msg)}</div>${t.chart?`<img src="data:image/png;base64,${t.chart}" alt="chart">`:""}
+  ${t.status==="amber"&&n?`<div class="sub">${n} months drawn · recording has ${Object.keys(key).length}${totalAdds(t,key)?" · total still adds up":""}</div>`:""}
+  <div class="ticks">${ticks}</div>${t.warn?`<div class="warn"><i>warning, in a log nobody reads:</i>${esc(t.warn)}</div>`:""}</div>`}
+function totalAdds(t,key){const a=Object.values(t.months).reduce((x,y)=>x+y,0),b=Object.values(key).reduce((x,y)=>x+y,0);return Math.abs(a-b)<0.01}
+async function tick(){
+  let s;try{s=await (await fetch("/state")).json()}catch(e){return}
+  writer.textContent=s.writer;computers.textContent=s.computers;round.textContent=s.round||"–";phase.textContent=s.phase;
+  go.disabled=["writing","running","repairing"].includes(s.phase);
+  verdict.innerHTML=s.verdict?`<span class="verdict ${s.verdict==="PROVEN"?"ok":"no"}">${s.verdict}</span>`:"";
+  if(s.frame){frame.src="data:image/jpeg;base64,"+s.frame;frame.hidden=false}
+  keysrc.textContent=s.key_source||"—";
+  keytab.innerHTML=Object.keys(s.key).sort().map(k=>`<tr><td>${M[k.slice(5)]} ${k.slice(0,4)}</td><td style="text-align:right">${fmt(s.key[k])}</td></tr>`).join("");
+  keymatch.textContent=s.key_match===true?"✓ read off the last frame · matches my saved file":s.key_match===false?"read differs from saved file · saved file used":"";
+  const T=s.tiles,ids=["bare","newer","older","smaller"];
+  const f=s.field;f.label="FIELD REPORT";f.sub="Bob via Alook";
+  tiles.innerHTML=ids.map(i=>tileHTML(i,T[i],s.key,i==="smaller"?`<br>deployment ${esc(s.nosana.id)}`:"")).join("")
+    +tileHTML("field",{...f,status:f.status==="posted"||f.status==="waiting"?"":f.status,msg:f.status==="posted"?"posted to #team · waiting for Bob":f.status==="waiting"?"after PROVEN":f.msg},s.key,"<br>Bob's agent, a second agent on this laptop; his run is a fresh Daytona computer");
+  const L=document.getElementById("log");const atEnd=L.scrollTop+L.clientHeight>=L.scrollHeight-5;
+  L.textContent=s.log.join("\n");if(atEnd)L.scrollTop=L.scrollHeight;
+  document.getElementById("diff").innerHTML=esc(s.diff).split("\n").map(l=>l.startsWith("+")?`<span class="a">${l}</span>`:l.startsWith("-")?`<span class="d">${l}</span>`:l).join("\n");
+}
+go.onclick=e=>fetch(e.shiftKey?"/go?cached":"/go",{method:"POST"});
+setInterval(tick,700);tick();
+</script></body></html>
