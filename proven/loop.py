@@ -109,9 +109,10 @@ def run_tile(t: dict, skill: dict, csv: bytes, key: dict) -> dict:
 
 
 def sample_rows(data: bytes) -> list[str]:
-    """Header + first rows + a few later rows: what an agent sees when it opens the file (no totals)."""
+    """Header, first rows and evenly spaced later rows: what an agent sees when it skims the file (no totals)."""
     lines = data.decode(errors="replace").splitlines()
-    later = [l for l in lines[4:] if l[:2].isdigit() and int(l[:2]) > 12][:3]
+    rest = lines[4:]
+    later = [rest[i] for i in range(len(rest) // 3, len(rest), max(1, len(rest) // 3))][:3] if rest else []
     return lines[:4] + later
 
 
@@ -284,7 +285,7 @@ def run(video: Path | None, sales_csv: Path, use_cached_skill: bool = False):
                    f"Don't use it on semicolon files yet.")
 
 
-FIELD_WAIT = 180
+FIELD_WAIT = 25
 
 
 def wait_field_report():
@@ -300,10 +301,16 @@ def wait_field_report():
         t = time.time()
         while not f.exists() and time.time() - t < FIELD_WAIT:
             time.sleep(2)
+        if not f.exists():
+            log("Bob's agent is slow: Proven runs Bob's file on a fresh Daytona computer itself (labelled)")
+            STATE["field"]["via"] = "run by Proven (Bob's agent slow)"
+            import bob
+            bob.main()
     if not f.exists():
         log("no field report arrived")
         return None
     rep = json.loads(f.read_text())
+    bump_computers()  # Bob's run is a fresh Daytona computer too
     months = rep.get("months") or {}
     txt = ("ran it on a fresh Daytona computer with my file (semicolons, decimal commas): " +
            (", ".join(f"{k} {v:,.2f}" for k, v in sorted(months.items())) if months else "it broke: " + ((rep.get("error") or "").strip()[-120:] or core.shape(months, STATE["key"]))))

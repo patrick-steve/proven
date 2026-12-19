@@ -84,7 +84,7 @@ Rewrite the skill so it works on every computer listed. Change as little as poss
 - Paths: hard-coded home folders or Desktop paths; the input path is the first command-line argument.
 - Libraries: imports that a bare computer may not have; prefer the Python standard library.
 - Library versions: behaviour that changed between versions (date parsing, deprecated arguments).
-- Locale and formats: date order (look at the values: a first number above 12 can only be a day), separators, decimal marks, encodings.
+- Locale and formats: value formats (look for values that can only be read one way), date order, separators, decimal marks, encodings.
 - Silent wrong answers: if a computer got more or fewer groups than expected, the data is being read differently, not just crashing.
 Never hard-code a format the data can tell you: detect it from the values, or make it an input that defaults to the recorder's. Never type a result value into the skill. The input file path is passed as the first command-line argument. SKILL.md steps are short imperative sentences (no reasoning, no notes to yourself). SKILL.md's `## Inputs` must state the file's date order (e.g. day/month/year) and separator explicitly, so another agent reading only SKILL.md gets it right. Add one line per change to a `## Repair log` section in SKILL.md: which computer, what failed, what you changed. Output both files and nothing else: no analysis.
 Format your answer exactly as:

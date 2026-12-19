@@ -17,6 +17,8 @@ Proven replaces the instruction sheet with a **recording**: the teacher does the
 - A study this August read 138,000 public skills: skills made by AI were almost 3 times as likely to depend on the author's own computer (12.8% vs 4.6% portability defects). The study only read them; it never ran one. ([Zhang et al., arXiv 2608.08453](https://arxiv.org/abs/2608.08453))
 - In 2016, about 1 in 5 genomics papers with Excel gene lists had gene names silently turned into dates and numbers by the software. Nothing crashed. The data was just wrong. ([Ziemann et al., Genome Biology 17:177](https://doi.org/10.1186/s13059-016-1044-7))
 
+**What the skill takes over, and what it doesn't:** the setup and the mechanical steps (library versions, file formats, paths) that keep TAs running between desks. The analysis and the understanding stay with the student, and the teacher gets proof that it works on students' setups before class, not during it.
+
 **The demo task:** a data-analysis lab exercise: take a sales file, total it by month, chart it. The teacher records it once; students get a skill instead of a page of instructions, and a student whose file is saved differently (Bob) sends a field report that feeds the next repair. (Demo data is generated test data.)
 
 Other tools check whether a skill runs on another machine. **Proven checks whether it gets your answer.**
@@ -96,6 +98,7 @@ Needs `ffmpeg` on the path (frames from the recording). Demo data is in `proven/
 - Bob's agent is a second agent on the same laptop.
 - The demo data is generated test data, not real sales.
 - If a fallback is used on stage (cached skill, saved answer key), the board's log says so.
+- The fixer sees the input file's header, first rows and evenly spaced later rows (as an agent skimming the file would), never totals.
 - The repair prompt includes a general checklist of common portability bugs (paths, libraries, versions, locale formats, silent wrong answers); it never includes the totals.
 
 ## License
