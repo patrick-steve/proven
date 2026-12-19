@@ -28,12 +28,15 @@ main{display:grid;grid-template-columns:1fr 380px;gap:16px;padding:16px 24px}
 .warn{color:var(--mute);font-size:11px;font-family:ui-monospace,monospace}.warn i{display:block;font-style:normal;color:#5d6674}
 aside{display:flex;flex-direction:column;gap:12px}
 pre{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;overflow:auto}
-#log{height:300px}#diff{height:220px}#diff .a{color:var(--green)}#diff .d{color:var(--red)}
+#log{height:230px}#diff{height:170px}
+.chat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;min-height:60px;max-height:230px;overflow:auto;font-size:13px}
+.chat .m{margin:0 0 8px}.chat .who{font-weight:700}.chat .who.Bob{color:var(--amber)}.chat .who.Proven{color:var(--green)}.chat .t{color:var(--mute);font-size:11px;margin-left:6px}
+.chat .x{white-space:pre-wrap;word-break:break-word}#diff .a{color:var(--green)}#diff .d{color:var(--red)}
 footer{padding:8px 24px;color:var(--mute);font-size:15px;border-top:1px solid var(--line);display:flex;gap:24px}
 .h{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:1px;margin:0 0 4px}
 </style></head><body>
 <header>
-  <div><h1><s>It works on my machine.</s> Fixed for yours.</h1><div class="tag">Proven · task: NUS club monthly sales report · recorded on: Patrick's laptop · writer: <span id="writer"></span></div></div>
+  <div><h1><s>It works on my machine.</s> Fixed for yours.</h1><div class="tag">Proven · task: lab exercise · monthly totals + chart · recorded on: Patrick's laptop · writer: <span id="writer"></span></div></div>
   <button id="go">Go</button>
   <div id="verdict"></div>
   <div class="counter">Fresh computers used<b id="computers">0</b></div>
@@ -48,6 +51,7 @@ footer{padding:8px 24px;color:var(--mute);font-size:15px;border-top:1px solid va
     <div class="tiles" id="tiles"></div>
   </section>
   <aside>
+    <div><p class="h">Alook · #team <span style="text-transform:none;letter-spacing:0">(Proven's posts as sent · Bob's field report as received)</span></p><div id="alook" class="chat"></div></div>
     <div><p class="h">What the fixer got</p><pre id="log"></pre></div>
     <div><p class="h">Last repair (diff)</p><pre id="diff"></pre></div>
   </aside>
@@ -57,7 +61,7 @@ footer{padding:8px 24px;color:var(--mute);font-size:15px;border-top:1px solid va
 const M={"01":"Jan","02":"Feb","03":"Mar","04":"Apr","05":"May","06":"Jun","07":"Jul","08":"Aug","09":"Sep","10":"Oct","11":"Nov","12":"Dec"};
 const fmt=v=>Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-const WHERE={bare:"Daytona computer",newer:"Daytona computer",older:"Daytona computer",smaller:"reads the skill fresh, writes its own code"};
+const WHERE={bare:"Daytona computer",newer:"Daytona computer",older:"Daytona computer",smaller:"a second agent: reads the instructions only, writes its own code"};
 function tileHTML(id,t,key,extra=""){
   const ticks=Object.keys(key).sort().map(k=>t.ticks&&k in t.ticks?`<span>${M[k.slice(5)]} ${t.ticks[k]?"✓":"✗"}</span>`:"").join("");
   const n=Object.keys(t.months||{}).length;
@@ -79,6 +83,9 @@ async function tick(){
   const f=s.field;f.label="FIELD REPORT";f.sub="Bob via Alook";
   tiles.innerHTML=ids.map(i=>tileHTML(i,T[i],s.key,i==="smaller"?`<br>deployment ${esc(s.nosana.id)}`:"")).join("")
     +tileHTML("field",{...f,status:f.status==="posted"||f.status==="waiting"?"":f.status,msg:f.status==="posted"?"posted to #team · waiting for Bob":f.status==="waiting"?"after PROVEN":f.msg},s.key,"<br>Bob's agent, a second agent on this laptop; his run is a fresh Daytona computer");
+  const A=document.getElementById("alook");
+  A.innerHTML=(s.alook||[]).length?(s.alook||[]).map(m=>`<div class="m"><span class="who ${m.who}">@${esc(m.who)}</span><span class="t">${esc(m.at)}</span><div class="x">${esc(m.text)}</div></div>`).join(""):'<span class="sub">posts here when the skill is proven</span>';
+  A.scrollTop=A.scrollHeight;
   const L=document.getElementById("log");const atEnd=L.scrollTop+L.clientHeight>=L.scrollHeight-5;
   L.textContent=s.log.join("\n");if(atEnd)L.scrollTop=L.scrollHeight;
   document.getElementById("diff").innerHTML=esc(s.diff).split("\n").map(l=>l.startsWith("+")?`<span class="a">${l}</span>`:l.startsWith("-")?`<span class="d">${l}</span>`:l).join("\n");

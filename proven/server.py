@@ -11,6 +11,13 @@ VIDEO = next((p for p in [core.DATA / "recording.mp4", *sorted(core.DATA.glob("*
 SALES = core.DATA / "sales.csv"
 RUNNING = threading.Lock()
 loop.reset()
+if (loop.OUT / "last_state.json").exists():  # show the last finished run after a restart
+    try:
+        loop.STATE.update(json.loads((loop.OUT / "last_state.json").read_text()))
+        for t in core.TILES:  # labels from the current code
+            loop.STATE["tiles"].setdefault(t["id"], {}).update(label=t["label"], sub=t["sub"])
+    except Exception:
+        pass
 
 
 def grade_field():
@@ -32,6 +39,7 @@ def go(cached: bool):
     try:
         (loop.OUT / "field_report.json").unlink(missing_ok=True)
         loop.run(VIDEO, SALES, use_cached_skill=cached)
+        (loop.OUT / "last_state.json").write_text(json.dumps(loop.STATE))
     except Exception as e:
         traceback.print_exc()
         loop.log(f"run stopped: {str(e)[:200]}")

@@ -1,4 +1,4 @@
-✅ PROVEN: skill "monthly-sales-summary"
-Matched my recording on 16 fresh Daytona computers and an open Qwen on Nosana (qwen3.8:27b), round 4. Sep ✓ Oct ✓ Nov ✓
+✅ PROVEN: skill "sales-monthly-totals"
+Matched my recording on 8 fresh Daytona computers and an open Qwen on Nosana (qwen3.8:27b), round 2. Sep ✓ Oct ✓ Nov ✓
 Skill: proven/out/skill/ (repo: github.com/patrick-steve/proven)
 @Bob#1019 please run: .venv/bin/python proven/bob.py from the repo folder and reply with your field report.

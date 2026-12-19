@@ -39,8 +39,29 @@ def main() -> int:
         lines += [f"{k},{v:.2f}" for k, v in sorted(months.items())]
     else:
         lines.append("No month lines. Last output: " + r["output"][-300:].replace("\n", " | "))
-    print("\n".join(lines)[:1000])
+    text = "\n".join(lines)[:1000]
+    print(text)
+    post_report(text)
     return 0
+
+
+def post_report(text: str):
+    """Bob's field report also goes over Alook as data: posted as @Bob to #team (Alook 'use message --send')."""
+    import os, subprocess
+    from dotenv import dotenv_values
+    env = dotenv_values(core.ROOT.parent / ".env")
+    target, bob, code = env.get("ALOOK_CHANNEL"), env.get("ALOOK_BOB_HANDLE"), (env.get("ALOOK_ACCESS_CODE") or "").strip()
+    if not (target and bob and code):
+        return
+    f = OUT / "bob_report.txt"
+    f.write_text("Field report (structured): " + text)
+    r = subprocess.run(["npx", "--yes", "@alook/daemon@0.1.104", "use", "message", "--send", "--target", target, "--as", bob,
+                        "--file", str(f)], capture_output=True, text=True, timeout=90,
+                       env={**os.environ, "ALOOK_ACCESS_CODE": code})
+    rep = OUT / "field_report.json"
+    if rep.exists():
+        d = json.loads(rep.read_text()); d["alook_posted"] = '"success"' in r.stdout
+        rep.write_text(json.dumps(d, indent=1))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,91 @@
+--- before
++++ after
+@@ -2,4 +2,18 @@
+ import csv
+-from datetime import datetime
+ from collections import defaultdict
++
++def determine_decimal_separator(s):
++    if '.' not in s and ',' not in s:
++        return '.'
++    if '.' in s and ',' in s:
++        return '.' if s.rfind('.') > s.rfind(',') else ','
++    parts = s.split(',')
++    if len(parts) == 2 and len(parts[1]) == 2:
++        return ','
++    return '.'
++
++def parse_amount(s, dec_sep):
++    s = s.strip().replace(' ', '')
++    thousands = '.' if dec_sep == ',' else ','
++    return float(s.replace(thousands, '').replace(dec_sep, '.'))
+ 
+@@ -13,4 +27,8 @@
+     with open(path, 'r', newline='', encoding='utf-8') as f:
+-        reader = csv.reader(f)
+-        next(reader, None)  # Skip header
++        content = f.read()
++        header = content.split('\n')[0]
++        delimiter = ';' if ';' in header else ','
++        
++        reader = csv.reader(content.splitlines(), delimiter=delimiter)
++        next(reader, None)
+         
+@@ -21,3 +39,3 @@
+             date_str = row[0].strip()
+-            amount_str = row[2].strip()
++            amount_str = row[-1].strip()
+             
+@@ -26,3 +44,2 @@
+             
+-            # Parse date
+             parts = date_str.split('/')
+@@ -31,5 +48,16 @@
+                 
+-            d, m, y = int(parts[0]), int(parts[1]), int(parts[2])
++            try:
++                a = int(parts[0])
++                b = int(parts[1])
++                c = int(parts[2])
++            except ValueError:
++                continue
+             
+-            # Handle 2-digit years
++            if a > 12:
++                d, m, y = a, b, c
++            elif b > 12:
++                d, m, y = b, a, c
++            else:
++                d, m, y = a, b, c
++            
+             if y < 100:
+@@ -37,26 +65,7 @@
+             
+-            # Validate/Adjust if necessary based on common patterns
+-            # The data sample shows 01/09/2026, which is Jan 9 or Sep 1?
+-            # SKILL says DD/MM/YYYY. So 01/09 is Day 1, Month 9.
+-            # But wait, if the first number is > 12, it must be day.
+-            # If first is <= 12 and second is > 12, first must be month?
+-            # The sample data: 01/09/2026, 02/09/2026...
+-            # If it's MM/DD, these are Sept 1, Sept 2.
+-            # If it's DD/MM, these are Sep 1, Sep 2.
+-            # The repair log for "smaller" computer said it got Jan, Feb... 
+-            # This implies the other agent interpreted it as MM/DD or just failed.
+-            # However, standard international is DD/MM. US is MM/DD.
+-            # The prompt sample rows: 
+-            # 01/09/2026
+-            # 02/09/2026
+-            # 14/09/2026 -> 14 is day, 09 is month. So it's DD/MM.
+-            
+-            # Create month key
+             month_key = f"{y:04d}-{m:02d}"
+             
+-            try:
+-                amt = float(amount_str.replace(',', ''))
+-            except ValueError:
+-                continue
+-                
++            dec_sep = determine_decimal_separator(amount_str)
++            amt = parse_amount(amount_str, dec_sep)
++            
+             totals[month_key] += amt

@@ -24,6 +24,7 @@ def reset():
         "tiles": {t["id"]: {"label": t["label"], "sub": t["sub"], "status": "idle", "msg": "", "months": {},
                             "ticks": {}, "chart": None, "secs": None} for t in core.TILES},
         "field": {"status": "waiting", "msg": "", "ticks": {}, "months": {}},
+        "alook": [],  # what went over Alook #team, shown on the board
     }
     save()
 
@@ -163,9 +164,10 @@ def run(video: Path | None, sales_csv: Path, use_cached_skill: bool = False):
 
     # 2. skill from the recording
     cache = OUT / "cached-skill"
-    if use_cached_skill and (cache / "SKILL.md").exists():
-        skill = {"SKILL.md": (cache / "SKILL.md").read_text(), "scripts/run.py": (cache / "scripts" / "run.py").read_text()}
-        log("using the skill cached from an earlier live write")
+    pinned = core.DATA / "pinned-skill"  # a skill written live from this recording earlier today, kept for the stage
+    if use_cached_skill and (pinned / "SKILL.md").exists():
+        skill = {"SKILL.md": (pinned / "SKILL.md").read_text(), "scripts/run.py": (pinned / "scripts" / "run.py").read_text()}
+        log("using the skill Qwen wrote from this recording earlier today (pinned), not a new write")
     else:
         log(f"{core.writer_label()}: watching the recording, writing the skill")
         t = time.time()
@@ -297,7 +299,14 @@ def wait_field_report():
     if not f.exists():
         log("no field report arrived")
         return None
-    return json.loads(f.read_text())
+    rep = json.loads(f.read_text())
+    months = rep.get("months") or {}
+    txt = ("ran it on a fresh Daytona computer with my file (semicolons, decimal commas): " +
+           (", ".join(f"{k} {v:,.2f}" for k, v in sorted(months.items())) if months else "it broke: " + ((rep.get("error") or "").strip()[-120:] or core.shape(months, STATE["key"]))))
+    with LOCK:
+        STATE.setdefault("alook", []).append({"at": rep.get("at", ""), "who": "Bob", "text": txt})
+    save()
+    return rep
 
 
 def run_bob(skill: dict, bob_bytes: bytes, key: dict) -> dict:
@@ -360,5 +369,8 @@ def alook_post(body: str, card: bool = False) -> bool:
                        capture_output=True, text=True, timeout=90,
                        env={**__import__("os").environ, **({"ALOOK_ACCESS_CODE": code} if code else {})})
     ok = '"success"' in r.stdout
+    if ok:
+        with LOCK:
+            STATE.setdefault("alook", []).append({"at": time.strftime("%H:%M:%S"), "who": "Proven", "text": body[:400]})
     log(("Proven's agent posted to Alook: " + body[:60]) if ok else f"Alook post failed: {(r.stdout or r.stderr)[-200:]}")
     return ok
