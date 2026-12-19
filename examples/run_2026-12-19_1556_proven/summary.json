@@ -1,0 +1,110 @@
+{
+ "verdict": "PROVEN",
+ "rounds": 5,
+ "fresh_daytona_computers": 21,
+ "writer": "Qwen on Nosana \u00b7 qwen3.8:27b",
+ "nosana": {
+  "id": "5aRkVUgCK4z7fgTMjDkwygRGEcV1rrRF1HZ4FY1HjPfG",
+  "model": "qwen3.8:27b"
+ },
+ "answer_key": {
+  "2026-09": 1276.87,
+  "2026-10": 2071.85,
+  "2026-11": 2260.4
+ },
+ "answer_key_source": "read off the recording",
+ "answer_key_read_off_last_frame": {
+  "2026-09": 1276.87,
+  "2026-10": 2071.85,
+  "2026-11": 2260.4
+ },
+ "tiles": {
+  "bare": {
+   "label": "BARE",
+   "sub": "Python only",
+   "status": "green",
+   "msg": "every month matches \u00b7 3.3s",
+   "months": {
+    "2026-09": 1276.87,
+    "2026-10": 2071.85,
+    "2026-11": 2260.4
+   },
+   "ticks": {
+    "2026-09": true,
+    "2026-10": true,
+    "2026-11": true
+   },
+   "secs": 3.3,
+   "warn": ""
+  },
+  "newer": {
+   "label": "NEWER",
+   "sub": "pandas 2",
+   "status": "green",
+   "msg": "every month matches \u00b7 4.2s",
+   "months": {
+    "2026-09": 1276.87,
+    "2026-10": 2071.85,
+    "2026-11": 2260.4
+   },
+   "ticks": {
+    "2026-09": true,
+    "2026-10": true,
+    "2026-11": true
+   },
+   "secs": 4.2,
+   "warn": ""
+  },
+  "older": {
+   "label": "OLDER",
+   "sub": "pandas 1.5",
+   "status": "green",
+   "msg": "every month matches \u00b7 4.9s",
+   "months": {
+    "2026-09": 1276.87,
+    "2026-10": 2071.85,
+    "2026-11": 2260.4
+   },
+   "ticks": {
+    "2026-09": true,
+    "2026-10": true,
+    "2026-11": true
+   },
+   "secs": 4.9,
+   "warn": ""
+  },
+  "smaller": {
+   "label": "SMALLER MODEL",
+   "sub": "open Qwen on Nosana \u00b7 qwen3.8:27b",
+   "status": "green",
+   "msg": "every month matches \u00b7 3.4s",
+   "months": {
+    "2026-09": 1276.87,
+    "2026-10": 2071.85,
+    "2026-11": 2260.4
+   },
+   "ticks": {
+    "2026-09": true,
+    "2026-10": true,
+    "2026-11": true
+   },
+   "secs": 3.4,
+   "warn": ""
+  }
+ },
+ "field_report": {
+  "status": "green",
+  "msg": "Bob's file: every month matches",
+  "ticks": {
+   "2026-09": true,
+   "2026-10": true,
+   "2026-11": true
+  },
+  "months": {
+   "2026-09": 1276.87,
+   "2026-10": 2071.85,
+   "2026-11": 2260.4
+  },
+  "at": "15:59:17"
+ }
+}

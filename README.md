@@ -4,6 +4,10 @@
 
 Record a task once. Proven turns the recording into an AI agent skill, then runs it on fresh computers and fixes it until every machine gets the answer you got.
 
+![Proven board after a live run: PROVEN in round 5, including Bob's field report, 21 fresh Daytona computers](docs/board.png)
+
+*A real live run (19 Dec, 15:56): the skill was written from the recording, failed silently (11 months instead of 3) and with typed-in totals, was repaired blind, went PROVEN in round 4, was posted to Alook, broke on Bob's semicolon file, and was PROVEN again in round 5 including Bob's file. Full log and skills: [`examples/run_2026-12-19_1556_proven`](examples/run_2026-12-19_1556_proven).*
+
 ## Why
 
 At NUS, how-to-do-a-task knowledge still travels as text files and step-by-step instructions: how to make the monthly report, how to clean a dataset, how to submit a lab result. Someone writes the steps once, and every student re-does them by hand, on a different laptop, with different software.

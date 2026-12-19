@@ -1,0 +1,97 @@
+delimiter
++            import io
++            fobj = io.StringIO(content)
++            reader = csv.DictReader(fobj, delimiter=delimiter)
+             
+@@ -51,24 +90,67 @@
+             
+-            for row in rows:
+-                date_val = row.get('date')
+-                amt_val = row.get('amount')
++            for row in reader:
++                date_val = row.get('date', '').strip()
++                amt_raw = row.get('amount', '').strip()
+                 
+-                if not date_val or amt_val is None:
++                if not date_val or not amt_raw:
+                     continue
+-            
+-                # Clean and parse
+-                from datetime import datetime
++                
++                # Parse Date
++                # Assume DD/MM/YYYY as per SKILL.md, but handle MM/DD/YYYY if first num > 12
++                # Split date string by /
++                parts = date_val.split('/')
++                if len(parts) < 3:
++                    continue
+                 try:
+-                    d = datetime.strptime(str(date_val).strip(), fmt)
++                    p0 = int(parts[0])
++                    p1 = int(parts[1])
++                    p2 = int(parts[2])
+                 except ValueError:
+                     continue
+-
++                    
++                # Determine order
++                day, month = p0, p1
++                # Heuristic: if first number > 12, it must be day (since month <= 12 usually, 
++                # unless it's MM/DD and month is valid but day is invalid? No.
++                # If p0 > 12, it cannot be month, so it is Day. (DD/MM/YYYY)
++                # If p1 > 12, it cannot be month, so it is Day. (MM/DD/YYYY)
++                if p0 > 12 and p1 <= 12:
++                    day, month = p0, p1
++                elif p1 > 12 and p0 <= 12:
++                    day, month = p1, p0
++                else:
++                    # Ambiguous. SKILL.md says DD/MM/YYYY. Default to p0=day, p1=month.
++                    day, month = p0, p1
++                
++                # Validate
++                if day < 1 or day > 31 or month < 1 or month > 12:
++                    continue
++                
++                # Use DD/MM/YYYY if ambiguous to respect SKILL.md instruction
++                # But we already handled the >12 case.
++                
++                # Construct key
++                year = p2
++                if year < 100: # 2-digit year? Unlikely in modern context, but handle 20xx
++                    year += 2000 if year < 50 else 1900
++                month_key = f"{year:04d}-{month:02d}"
++                
++                # Parse Amount
++                amt_str = amt_raw
++                # Remove thousand separators? Usually spaces or non-numeric.
++                # Replace detected decimal mark with '.'
++                if decimal_mark == ',':
++                    amt_str = amt_str.replace('.', '').replace(',', '.') 
++                    # If it was "1,234.56" and decimal is comma? That's invalid usually.
++                    # Assuming simple decimal: "78,20" -> 78.20
++                else:
++                    # If decimal is dot, commas are thousand separators
++                    amt_str = amt_str.replace(',', '')
++                
+                 try:
+-                    amt_str = str(amt_val).replace(',', '').strip()
+                     amt = Decimal(amt_str)
+-                except (InvalidOperation, AttributeError):
++                except InvalidOperation:
+                     continue
+-
+-                key = f"{d.year:04d}-{d.month:02d}"
+-                totals[key] = totals.get(key, Decimal(0)) + amt
++                
++                totals[month_key] = totals.get(month_key, Decimal(0)) + amt
+                 
+@@ -77,5 +159,8 @@
+         sys.exit(1)
++        
++    if not totals:
++        sys.exit("No valid data processed")
+ 
+     for key in sorted(totals.keys()):
+-        print(f"{key},{totals[key]:.2f}")
++        print(f"{key},{totals[key]}")
+ 
