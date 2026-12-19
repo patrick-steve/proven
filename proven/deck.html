@@ -374,7 +374,7 @@ function story(s){
     else if(/^PROVEN in round/.test(l)){st[0]=st[1]=st[2]=st[3]=st[4]="done";cur=5;t="PROVEN: every computer got the teacher's answer";sub="Posting it to the class on Alook…"}
     else if(/waiting for Bob|Bob's agent is slow/.test(l)){cur=5;t="Shared with the class. Bob tries it on his own file";sub="Bob's file is saved with semicolons and decimal commas."}
     else if(/Bob's field report is red/.test(l)){st[5]="bad";cur=6;t="Bob's file broke it";sub="Works on my machine, happening to a proven skill. His report goes straight to the fixer."}
-    else if(/^NOT PROVEN/.test(l)){st[4]="bad";cur=7;t="Not proven, so it won't be shared";sub="A retraction was posted to the class."}
+    else if(/^NOT PROVEN/.test(l)){if(st[5]==="bad"){st[6]="bad";cur=7;t="Not fixed for Bob's file yet, so Proven says so";sub="It posted a warning to the class instead of letting Bob trust a broken skill."}else{st[4]="bad";cur=7;t="Not proven, so it won't be shared";sub="Proven never ships a skill it couldn't prove."}}
   }
   document.querySelectorAll("#steps .st").forEach((el,i)=>{el.className="st "+(st[i]||(i===cur?"now":""))});
   const lastDone=st.lastIndexOf("done");document.getElementById("fill").style.width=(Math.max(0,lastDone)/6*85.72)+"%";

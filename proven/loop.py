@@ -229,7 +229,7 @@ def run(video: Path | None, sales_csv: Path, use_cached_skill: bool = False):
                                  f"his file (first lines):\n{bhead}"}
             log("Bob's field report is red: " + (rep.get("error") or core.shape(rep.get("months", {}), key))[:120])
             bob_active = True
-            limit = rnd + 3  # up to 3 more rounds for the field report
+            limit = rnd + 5  # up to 5 more rounds for the field report
             results = [{"tid": t["id"], "ok": True} for t in core.TILES]
             lit = []
         elif rnd >= limit:
