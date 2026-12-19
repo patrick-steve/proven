@@ -50,6 +50,13 @@ Recording-to-skill tools exist (Claude "Record a skill", Microsoft Skill Recorde
 | **Nosana** | GPU deployment serving open **Qwen 3.8 27B** (`qwen3.8:27b`) behind an OpenAI-compatible endpoint. It is the SECOND READER tile (reads only `SKILL.md`, writes its own code every round) and, in this build, the vision writer and repairer. Deployment ID and model are shown on the tile. | `proven/core.py` → `nosana = OpenAI(...)`, `smaller_model_code()`; `proven/loop.py` → `run_tile()` |
 | **Alook** | Proven's bot posts the proven skill + proof card to the team channel with `@alook/daemon use message --send --as @Proven`; Bob's Alook agent runs `proven/bob.py` and replies with a field report that the board grades. | `proven/loop.py` → `on_proven()`; `proven/bob.py`; `proven/server.py` → `grade_field()` |
 
+### Alook: how the two agents talk
+- This laptop is paired to Alook as a machine; **Proven** and **Bob** are two Claude Code bots on it, in server `Proven`, channel `#team`.
+- At green, Proven's code posts the proof card **as @Proven** (`proven/loop.py` → `alook_post()`, using `@alook/daemon use message --send`).
+- Bob's Alook agent receives it, runs `proven/bob.py` (a fresh Daytona computer, his own semicolon file), and **posts his structured field report as @Bob** (`proven/bob.py` → `post_report()`), plus his own reply.
+- Proven grades Bob's numbers and, if they fail, feeds them to the fixer; when it's proven again it posts an update, or a **retraction** if it can't be proven.
+- Limitation, stated plainly: Alook's automation commands can send but not read channel history, so the board reads Bob's numbers from the report `bob.py` writes on this laptop (`proven/out/field_report.json`). The message traffic itself is real Alook traffic between two agents.
+
 ### Nosana: the deployment
 - Deployed from deploy.nosana.com with the official **Qwen Models** template, variant **Qwen 3.8 27B** (24 GB GPU), served by Ollama with an OpenAI-compatible API at `https://<deployment-id>.node.k8s.prd.nos.ci/v1`, model id `qwen3.8:27b`.
 - Thinking is turned off per request (`reasoning_effort: "none"`): with it on, a 400-token answer took 130 s; with it off, 2-3 s at ~56-64 tokens/s.

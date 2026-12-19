@@ -66,7 +66,7 @@ function tileHTML(id,t,key,extra=""){
   const ticks=Object.keys(key).sort().map(k=>t.ticks&&k in t.ticks?`<span>${M[k.slice(5)]} ${t.ticks[k]?"✓":"✗"}</span>`:"").join("");
   const n=Object.keys(t.months||{}).length;
   return `<div class="tile ${t.status}"><div class="lbl">${esc(t.label)}</div><div class="where">${esc(t.sub)}<br>${esc(WHERE[id]||"")}${extra}</div>
-  <div class="msg">${esc(t.msg)}</div>${t.chart?`<img src="data:image/png;base64,${t.chart}" alt="chart">`:""}
+  ${t.checked?`<div class="where" title="checked inside this sandbox">✓ ${esc(t.checked)}</div>`:""}<div class="msg">${esc(t.msg)}</div>${t.chart?`<img src="data:image/png;base64,${t.chart}" alt="chart">`:""}
   ${t.status==="amber"&&n?`<div class="sub">${n} months drawn · recording has ${Object.keys(key).length}${totalAdds(t,key)?" · total still adds up":""}</div>`:""}
   <div class="ticks">${ticks}</div>${t.warn?`<div class="warn"><i>warning, in a log nobody reads:</i>${esc(t.warn)}</div>`:""}</div>`}
 function totalAdds(t,key){const a=Object.values(t.months).reduce((x,y)=>x+y,0),b=Object.values(key).reduce((x,y)=>x+y,0);return Math.abs(a-b)<0.01}

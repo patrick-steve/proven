@@ -276,6 +276,8 @@ def run_in_sandbox(tile: dict, skill: dict, input_csv: bytes, on_created=None) -
         sb.fs.upload_file(skill["SKILL.md"].encode(), f"{WORK}/skill/SKILL.md")
         sb.fs.upload_file(skill["scripts/run.py"].encode(), f"{WORK}/skill/scripts/run.py")
         sb.fs.upload_file(input_csv, f"{WORK}/sales.csv")
+        v = sb.process.exec("python3 -c \"import sys;p='none'\ntry:\n import pandas;p=pandas.__version__\nexcept Exception: pass\nprint('Python',sys.version.split()[0],'· pandas',p)\"")
+        env_line = (v.result or "").strip().splitlines()[-1] if (v.result or "").strip() else ""
         r = sb.process.exec(f"cd {WORK} && python3 skill/scripts/run.py {WORK}/sales.csv 2>&1; echo \"__EXIT__$?\"",
                             timeout=120)
         out = r.result or ""
@@ -289,7 +291,7 @@ def run_in_sandbox(tile: dict, skill: dict, input_csv: bytes, on_created=None) -
                 chart = base64.b64encode(sb.fs.download_file(f.result.strip().splitlines()[0])).decode()
             except Exception:
                 chart = None
-        return {"exit": code, "output": out, "chart": chart, "secs": round(time.time() - t0, 1)}
+        return {"exit": code, "output": out, "chart": chart, "secs": round(time.time() - t0, 1), "env": env_line}
     finally:
         try:
             sb.delete()

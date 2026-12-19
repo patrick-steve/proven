@@ -61,6 +61,8 @@ def bump_computers():
 # ------------------------------------------------------------------ one tile
 def first_error_line(out: str) -> str:
     lines = [l for l in out.strip().splitlines() if l.strip()]
+    if not lines:
+        return "ran, printed nothing (no month lines)"
     for l in reversed(lines):
         if "Error" in l or "error" in l:
             return l.strip()[:220]
@@ -98,6 +100,8 @@ def run_tile(t: dict, skill: dict, csv: bytes, key: dict) -> dict:
             "ran, wrong totals"
     else:
         status, msg = "red", first_error_line(r["output"])
+    if r.get("env"):
+        STATE["tiles"][tid]["checked"] = r["env"]
     tile(tid, status=status, msg=msg, months=months, ticks=g["ticks"], chart=r["chart"], secs=r["secs"],
          warn=warnings_of(r["output"]) if status == "amber" else "")
     return {"tid": tid, "ok": g["ok"], "months": months, "exit": r["exit"], "output": r["output"],
