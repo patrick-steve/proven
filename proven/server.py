@@ -54,8 +54,10 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/state"):
-            grade_field()
-            self._send(json.dumps(loop.STATE).encode())
+            with loop.LOCK:
+                grade_field()
+                body = json.dumps(loop.STATE).encode()
+            self._send(body)
         else:
             self._send((core.ROOT / "board.html").read_bytes(), "text/html; charset=utf-8")
 

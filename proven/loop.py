@@ -1,7 +1,7 @@
 """The red -> fix -> green loop. Writes live state to out/state.json for the board."""
 from __future__ import annotations
 
-import concurrent.futures as cf, difflib, json, shutil, subprocess, threading, time
+import concurrent.futures as cf, difflib, json, re, shutil, subprocess, threading, time
 from pathlib import Path
 
 import core
@@ -28,6 +28,9 @@ def reset():
     save()
 
 
+LOCK = threading.RLock()
+
+
 def save():
     with LOCK:
         tmp = STATE_FILE.with_suffix(".tmp")
@@ -36,14 +39,16 @@ def save():
 
 
 def log(msg: str):
+  with LOCK:
     STATE["log"].append(f"{time.strftime('%H:%M:%S')}  {msg}")
     STATE["log"] = STATE["log"][-60:]
     save()
 
 
 def tile(tid: str, **kw):
-    STATE["tiles"][tid].update(kw)
-    save()
+    with LOCK:
+        STATE["tiles"][tid].update(kw)
+        save()
 
 
 def bump_computers():
@@ -98,7 +103,7 @@ def run_tile(t: dict, skill: dict, csv: bytes, key: dict) -> dict:
 
 
 SETUP = {"bare": "Python 3.12, no extra libraries", "newer": "Python 3.14, pandas 2.3",
-         "older": "Python 3.11, pandas 1.5.3, numpy 1.26", "smaller": "a different model wrote its own code from SKILL.md (Python 3.14, pandas 2.3)"}
+         "older": "Python 3.11, pandas 1.5.3, numpy 1.26", "smaller": "a different model read ONLY SKILL.md (not your script) and wrote its own code, so SKILL.md itself must say exactly how to read the file and its dates (Python 3.14, pandas 2.3)"}
 
 
 def feedback(results: list[dict], field: dict | None) -> str:
@@ -115,9 +120,8 @@ def feedback(results: list[dict], field: dict | None) -> str:
 
 
 def scrub_totals(text: str, key: dict) -> str:
-    for v in key.values():
-        for s in {f"{v:.2f}", f"{v:,.2f}"}:
-            text = text.replace(s, "<withheld>")
+    for p in core.total_patterns(key):
+        text = re.sub(p, "<withheld>", text)
     return text
 
 
@@ -165,43 +169,92 @@ def run(video: Path | None, sales_csv: Path, use_cached_skill: bool = False):
     STATE["skill"] = skill
     save()
 
-    field = None
-    for rnd in range(1, core.MAX_REPAIRS + 2):
-        STATE["round"], STATE["phase"] = rnd, "running"
-        log(f"round {rnd}: four fresh runs from scratch")
+    bob_csv = core.DATA / "bob.csv"
+    field = None          # Bob's failed field report, fed to the fixer (no totals)
+    bob_active = False    # once Bob's file failed, it is rerun every round on a fresh computer
+    rnd, limit = 0, core.MAX_REPAIRS + 1
+    best = None           # (score, round, skill, results, bob_res): never go backwards
+    regress_note = ""
+    while rnd < limit:
+        rnd += 1
+        STATE["round"], STATE["phase"], STATE["verdict"] = rnd, "running", None
+        log(f"round {rnd}: {'five' if bob_active else 'four'} fresh runs from scratch")
         lit = core.literal_totals(skill, key)
-        with cf.ThreadPoolExecutor(4) as ex:
-            results = list(ex.map(lambda t: run_tile(t, skill, csv, key), core.TILES))
+        with cf.ThreadPoolExecutor(5) as ex:
+            futs = [ex.submit(run_tile, t, skill, csv, key) for t in core.TILES]
+            bob_fut = ex.submit(run_bob, skill, bob_csv.read_bytes(), key) if bob_active else None
+            results = [f.result() for f in futs]
+            bob_res = bob_fut.result() if bob_fut else None
         if lit:
             log(f"round {rnd} FAILS: the skill contains a typed-in total ({', '.join(lit)})")
-        if all(r["ok"] for r in results) and not lit:
+        all_ok = all(r["ok"] for r in results) and not lit and (bob_res is None or bob_res["ok"])
+        if all_ok:
             STATE["phase"], STATE["verdict"] = "proven", "PROVEN"
-            log(f"PROVEN in round {rnd}: every month matches my recording")
+            log(f"PROVEN in round {rnd}: every month matches my recording" + (", including Bob's file" if bob_res else ""))
             final = OUT / "skill"
             shutil.rmtree(final, ignore_errors=True)
             (final / "scripts").mkdir(parents=True)
             (final / "SKILL.md").write_text(skill["SKILL.md"])
             (final / "scripts" / "run.py").write_text(skill["scripts/run.py"])
             save()
+            if bob_active:
+                return
             on_proven()
-            return
-        if rnd > core.MAX_REPAIRS:
+            rep = wait_field_report()
+            if rep is None or core.grade(rep.get("months", {}), key)["ok"]:
+                return
+            # Bob's file failed: back into the loop with his report (never the totals)
+            g = core.grade(rep.get("months", {}), key)
+            bhead = "\n".join(bob_csv.read_text(errors="replace").splitlines()[:4])
+            field = {"feedback": f"### Field report from a teammate's computer (his own copy of the file)\n"
+                                 f"shape: {core.shape(rep.get('months', {}), key)}\nerror output: {rep.get('error', '')}\n"
+                                 f"his file (first lines):\n{bhead}"}
+            log("Bob's field report is red: " + (rep.get("error") or core.shape(rep.get("months", {}), key))[:120])
+            bob_active = True
+            limit = rnd + 2  # up to 2 more rounds for the field report
+            results = [{"tid": t["id"], "ok": True} for t in core.TILES]
+            lit = []
+        elif rnd >= limit:
             break
+        # never go backwards: if this repair made more tiles fail, revert to the best skill so far
+        score = sum(r["ok"] for r in results) + (1 if bob_res and bob_res["ok"] else 0) - (1 if lit else 0)
+        if best is None or score >= best[0]:
+            best = (score, rnd, skill, results, bob_res)
+            regress_note = ""
+        else:
+            broke = [r["tid"] for r in results if not r["ok"] and any(b["tid"] == r["tid"] and b["ok"] for b in best[3])]
+            log(f"round {rnd} went backwards ({', '.join(broke) or 'more failures'}): reverting to round {best[1]}'s skill")
+            regress_note = ("\n\n### Your previous fix was rejected\nIt broke computers that already matched (" + ", ".join(broke) +
+                            "). Its errors: " + " | ".join(first_error_line(r.get("output", "")) for r in results if not r["ok"])[:600] +
+                            "\nStart again from the skill below and make a different, smaller change.")
+            skill, results, bob_res = best[2], best[3], best[4]
+            STATE["skill"] = skill
+            lit = core.literal_totals(skill, key)
         # 3. repair: errors + shapes, never totals
-        STATE["phase"] = "repairing"
-        fb = feedback(results, field)
+        STATE["phase"], STATE["verdict"] = "repairing", None
+        fb = feedback(results + ([bob_res] if bob_res and not bob_res["ok"] else []), field)
         if lit:
             fb += "\n\n### Integrity check\nThe skill contains a result value typed in literally. Remove it; compute everything from the input file."
-        head = "\n".join(csv.decode(errors="replace").splitlines()[:4])
-        fb += f"\n\n### The input file every computer got (first lines)\n{head}"
+        lines = csv.decode(errors="replace").splitlines()
+        sample = lines[:4] + [l for l in lines[4:] if l[:2].isdigit() and int(l[:2]) > 12][:3]
+        fb += "\n\n### The input file the test computers got (header, first rows, and a few later rows)\n" + "\n".join(sample)
+        if bob_active:
+            fb += "\nThe skill must work on BOTH files: detect the separator and the decimal mark."
+        fb += regress_note
         fb = scrub_totals(fb, key)
-        shapes = [f"{r['tid']}: {r['shape']}" for r in results if not r["ok"]]
+        shapes = [f"{r['tid']}: {r['shape']}" for r in results if not r["ok"] and r.get("shape")]
+        if bob_active:
+            shapes.append("bob: " + (bob_res["shape"] if bob_res else "field report failed"))
         log("fixer gets: " + " · ".join(shapes) + " · totals withheld")
         t = time.time()
         prompt = (core.PROMPT_REPAIR + "\n\n=== current SKILL.md ===\n" + skill["SKILL.md"] +
                   "\n\n=== current scripts/run.py ===\n" + skill["scripts/run.py"] + "\n\n" + fb)
         prompt = scrub_totals(prompt, key)  # the fixer never sees a total, not even one the skill copied
-        new = core.chat_skill(prompt)
+        try:
+            new = core.chat_skill(prompt)
+        except Exception as e:
+            log(f"repair unusable ({str(e)[:80]}), keeping the skill and rerunning")
+            new = skill
         log(f"{core.writer_label()} repaired the skill in {time.time()-t:.0f}s")
         STATE["diff"] = "".join(difflib.unified_diff(skill["scripts/run.py"].splitlines(True),
                                                      new["scripts/run.py"].splitlines(True), "before", "after", n=1))[-4000:]
@@ -209,8 +262,48 @@ def run(video: Path | None, sales_csv: Path, use_cached_skill: bool = False):
         STATE["skill"] = skill
         save()
     STATE["phase"], STATE["verdict"] = "done", "NOT PROVEN"
-    log(f"NOT PROVEN after {core.MAX_REPAIRS} repairs")
+    log(f"NOT PROVEN after round {rnd}")
     save()
+
+
+FIELD_WAIT = 180
+
+
+def wait_field_report():
+    """Wait for Bob's agent (via Alook) to run bob.py. If Alook isn't configured, run Bob's file ourselves, labelled."""
+    f = OUT / "field_report.json"
+    if STATE["field"].get("status") != "posted":
+        log("Alook not configured: running Bob's file on a fresh Daytona computer directly (labelled)")
+        STATE["field"]["via"] = "run by Proven (Alook not configured)"
+        import bob
+        bob.main()
+    else:
+        log("waiting for Bob's field report via Alook…")
+        t = time.time()
+        while not f.exists() and time.time() - t < FIELD_WAIT:
+            time.sleep(2)
+    if not f.exists():
+        log("no field report arrived")
+        return None
+    return json.loads(f.read_text())
+
+
+def run_bob(skill: dict, bob_bytes: bytes, key: dict) -> dict:
+    """Rerun Bob's own file on a fresh computer inside the round."""
+    try:
+        r = core.run_in_sandbox({"id": "bob", "snapshot": None}, skill, bob_bytes, on_created=bump_computers)
+    except Exception as e:
+        return {"tid": "bob", "ok": False, "months": {}, "output": str(e), "shape": "infrastructure error"}
+    months = core.parse_months(r["output"])
+    rep = {"at": time.strftime("%H:%M:%S"), "exit": r["exit"], "months": months, "secs": r["secs"],
+           "error": "" if months else r["output"][-400:], "rerun": True}
+    (OUT / "field_report.json").write_text(json.dumps(rep, indent=1))
+    g = core.grade(months, key)
+    return {"tid": "bob", "ok": g["ok"], "months": months, "exit": r["exit"], "output": r["output"],
+            "shape": core.shape(months, key)}
+
+
+SETUP["bob"] = "Bob's computer: his own copy of the file, saved with semicolons and decimal commas"
 
 
 # ------------------------------------------------------------------ Alook
@@ -223,19 +316,22 @@ def on_proven():
     env = dotenv_values(core.ROOT.parent / ".env")
     target, as_bot = env.get("ALOOK_CHANNEL"), env.get("ALOOK_PROVEN_HANDLE")
     code_file = core.ROOT.parent / ".alook-code"
-    if not (target and as_bot and code_file.exists()):
-        log("Alook not configured yet (ALOOK_CHANNEL / ALOOK_PROVEN_HANDLE / .alook-code)")
+    code = (env.get("ALOOK_ACCESS_CODE") or "").strip()
+    if not (target and as_bot and (code or code_file.exists())):
+        log("Alook not configured yet (ALOOK_CHANNEL / ALOOK_PROVEN_HANDLE / ALOOK_ACCESS_CODE)")
         return
     ticks = " ".join(f"{core.MONTH[k[5:]]} ✓" for k in sorted(STATE["key"]))
     body = (f"✅ PROVEN: skill \"{(STATE['skill']['SKILL.md'].split('name:')[1].splitlines()[0].strip() if 'name:' in STATE['skill']['SKILL.md'] else 'monthly-sales')}\"\n"
             f"Matched my recording on {STATE['computers']} fresh Daytona computers and an open Qwen on Nosana ({core.NOSANA_MODEL}), "
             f"round {STATE['round']}. {ticks}\n"
-            f"Skill: /home/patrick/Documents/Daytona/proven/out/skill/\n"
-            f"@Bob please run: cd /home/patrick/Documents/Daytona && .venv/bin/python proven/bob.py and reply with your field report.")[:1000]
+            f"Skill: proven/out/skill/ (repo: github.com/patrick-steve/proven)\n"
+            f"{env.get('ALOOK_BOB_HANDLE') or '@Bob'} please run: .venv/bin/python proven/bob.py from the repo folder and reply with your field report.")[:1000]
     msg = OUT / "proof_card.txt"
     msg.write_text(body)
-    r = subprocess.run(ALOOK + ["--access-code-file", str(code_file), "message", "--send", "--target", target,
-                                "--as", as_bot, "--file", str(msg)], capture_output=True, text=True, timeout=90)
+    auth = [] if code else ["--access-code-file", str(code_file)]
+    r = subprocess.run(ALOOK + auth + ["message", "--send", "--target", target, "--as", as_bot, "--file", str(msg)],
+                       capture_output=True, text=True, timeout=90,
+                       env={**__import__("os").environ, **({"ALOOK_ACCESS_CODE": code} if code else {})})
     ok = '"success"' in r.stdout
     log("Proven's agent posted the proof card to Alook" if ok else f"Alook post failed: {(r.stdout or r.stderr)[-200:]}")
     STATE["field"]["status"] = "posted" if ok else "post failed"

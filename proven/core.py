@@ -14,7 +14,7 @@ os.environ.pop("DAYTONA_API_URL", None)
 if ENV.get("DAYTONA_API_KEY"):
     os.environ["DAYTONA_API_KEY"] = ENV["DAYTONA_API_KEY"]
 
-MAX_REPAIRS = 3
+MAX_REPAIRS = 5
 
 # ---------------------------------------------------------------- models
 def _nosana_base() -> str:
@@ -23,13 +23,13 @@ def _nosana_base() -> str:
 
 NOSANA_MODEL = (ENV.get("NOSANA_MODEL") or "qwen3.8:27b").strip()
 NOSANA_ID = (ENV.get("NOSANA_DEPLOYMENT_ID") or re.sub(r"^https?://([^.]+)\..*$", r"\1", _nosana_base())).strip()
-nosana = OpenAI(base_url=_nosana_base(), api_key="nosana", timeout=180)
+nosana = OpenAI(base_url=_nosana_base(), api_key="nosana", timeout=90, max_retries=0)
 
-QWEN_KEY = (ENV.get("DASHSCOPE_API_KEY") or "").strip()
-qwen = OpenAI(base_url=ENV.get("QWEN_BASE_URL") or "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1",
-              api_key=QWEN_KEY, timeout=180) if QWEN_KEY else None
-QWEN_VIDEO_MODEL = ENV.get("QWEN_VIDEO_MODEL") or "qwen3.7-plus"
-QWEN_TEXT_MODEL = ENV.get("QWEN_TEXT_MODEL") or "qwen3.7-plus"
+import qwen_cloud  # Qwen Cloud (DashScope): production path, on automatically when DASHSCOPE_API_KEY is set
+
+qwen = qwen_cloud.client(ENV)
+QWEN_VIDEO_MODEL = ENV.get("QWEN_VIDEO_MODEL") or qwen_cloud.VIDEO_MODEL
+QWEN_TEXT_MODEL = ENV.get("QWEN_TEXT_MODEL") or qwen_cloud.TEXT_MODEL
 
 
 def writer_label() -> str:
@@ -39,8 +39,7 @@ def writer_label() -> str:
 
 def chat(messages, *, max_tokens=3000, use_nosana=False) -> str:
     if qwen and not use_nosana:
-        r = qwen.chat.completions.create(model=QWEN_TEXT_MODEL, messages=messages, max_tokens=max_tokens,
-                                         extra_body={"enable_thinking": False})
+        return qwen_cloud.chat(qwen, messages, max_tokens=max_tokens, model=QWEN_TEXT_MODEL)
     else:
         r = nosana.chat.completions.create(model=NOSANA_MODEL, messages=messages, max_tokens=max_tokens,
                                            reasoning_effort="none")
@@ -80,7 +79,7 @@ Format your answer exactly as:
 PROMPT_KEY = 'This is the last frame of a screen recording. Read the monthly totals shown. Reply with JSON only: {"YYYY-MM": number, ...}. No other text.'
 
 PROMPT_REPAIR = """A skill was run on fresh computers and failed. You get the skill (SKILL.md and scripts/run.py), and for each computer: its setup, the error output, and the shape of the result, e.g. "expected 3 months (Sep, Oct, Nov), got 11". You do not get the correct totals.
-Rewrite the skill so it works on every computer listed. Change as little as possible. Never hard-code a date format: detect it, or make it an input that defaults to the recorder's. Never type a result value into the skill. The input file path is passed as the first command-line argument. Add one line per change to a `## Repair log` section in SKILL.md: which computer, what failed, what you changed. Output both files and nothing else: no analysis.
+Rewrite the skill so it works on every computer listed. Change as little as possible. Keep scripts/run.py short (under 80 lines) and complete. Never hard-code a date format: detect it from the values in the file (a first number above 12 means day-first), or make it an input that defaults to the recorder's. If a computer got more months than expected, day and month are probably being read in the wrong order. Use only the Python standard library unless a computer shows a library is installed. Never type a result value into the skill. The input file path is passed as the first command-line argument. Add one line per change to a `## Repair log` section in SKILL.md: which computer, what failed, what you changed. Output both files and nothing else: no analysis.
 Format your answer exactly as:
 === SKILL.md ===
 <contents>
@@ -100,7 +99,7 @@ def _strip_fence(s: str) -> str:
 
 def parse_skill(text: str) -> dict:
     files = {}
-    parts = re.split(r"^\W*(SKILL\.md|scripts/run\.py)\W*$", text, flags=re.M)
+    parts = re.split(r"^[ \t#*=]*(SKILL\.md|scripts/run\.py)[ \t*=]*$", text, flags=re.M)
     if len(parts) >= 5:
         files = {parts[i]: _strip_fence(parts[i + 1]) for i in range(1, len(parts) - 1, 2)}
     if "SKILL.md" not in files or "scripts/run.py" not in files:
@@ -114,41 +113,62 @@ def parse_skill(text: str) -> dict:
         raise ValueError("model did not return both files:\n" + text[:500])
     # unwrap a frontmatter that was put in a ```yaml fence
     files["SKILL.md"] = re.sub(r"^```ya?ml\n(.*?)\n```", r"---\n\1\n---", files["SKILL.md"].strip(), count=1, flags=re.S)
+    if not files["SKILL.md"].lstrip().startswith("---"):
+        md = files["SKILL.md"].strip()
+        m = re.match(r"^(name:.*?\ndescription:.*?)(\n(?:---\n)?|\n\n)", md, re.S)
+        files["SKILL.md"] = f"---\n{m.group(1).strip()}\n---\n" + md[m.end():] if m else md
     return files
 
 
-def chat_skill(prompt_content, max_tokens=4000, use_nosana=False) -> dict:
-    """Ask for both files; one retry with a format reminder if the answer can't be parsed."""
+def total_patterns(key: dict) -> list[str]:
+    """Every way a total could be written: 1276.87, 1,276.87, 1276.870, 2260.4, 226040 (cents), 1_276.87."""
+    pats = []
+    for v in key.values():
+        whole, cents = f"{v:.2f}".split(".")
+        ints = {whole, f"{int(whole):,}", f"{int(whole):_}"}
+        frac = cents.rstrip("0") or "0"
+        for w in ints:
+            pats.append(r"(?<![\d.])" + re.escape(w) + r"\." + re.escape(frac) + r"0*(?!\d)")
+        pats.append(r"(?<![\d.])" + str(int(round(v * 100))) + r"(?![\d.])")
+    return pats
+
+
+def chat_skill(prompt_content, max_tokens=8000, use_nosana=False) -> dict:
+    """Ask for both files. Retry (no sandbox spent) if the answer can't be parsed or the script doesn't compile."""
     msgs = [{"role": "user", "content": prompt_content}]
-    text = chat(msgs, max_tokens=max_tokens, use_nosana=use_nosana)
-    try:
-        return parse_skill(text)
-    except ValueError:
-        msgs += [{"role": "assistant", "content": text},
-                 {"role": "user", "content": "Output ONLY the two files now, no analysis, exactly as:\n=== SKILL.md ===\n<contents>\n=== scripts/run.py ===\n<contents>"}]
-        return parse_skill(chat(msgs, max_tokens=max_tokens, use_nosana=use_nosana))
+    last_err = ""
+    for attempt in range(3):
+        text = chat(msgs, max_tokens=max_tokens, use_nosana=use_nosana)
+        try:
+            files = parse_skill(text)
+            compile(files["scripts/run.py"], "run.py", "exec")
+            return files
+        except SyntaxError as e:
+            last_err = f"scripts/run.py does not compile: {e.msg} at line {e.lineno}. It may have been cut off. Keep it short (under 80 lines), no long docstrings."
+        except ValueError:
+            last_err = "I could not find both files."
+        msgs = [{"role": "user", "content": prompt_content},
+                {"role": "user", "content": last_err + " Output ONLY the two complete files now, no analysis, exactly as:\n=== SKILL.md ===\n<contents>\n=== scripts/run.py ===\n<contents>"}]
+    raise ValueError(last_err)
 
 
 def write_skill(video: Path) -> dict:
-    frames = video_frames(video)
-    if qwen:
-        vid = base64.b64encode(video.read_bytes()).decode()
-        content = [{"type": "video_url", "video_url": {"url": "data:video/mp4;base64," + vid}, "fps": 2},
-                   {"type": "text", "text": PROMPT_WRITE.format(frames_note="")}]
-        r = qwen.chat.completions.create(model=QWEN_VIDEO_MODEL, messages=[{"role": "user", "content": content}],
-                                         max_tokens=4000, extra_body={"enable_thinking": False})
-        text = r.choices[0].message.content
-    else:
+    if qwen:  # Qwen Cloud: the whole recording as native video input
+        return parse_skill(qwen_cloud.write_skill_from_video(qwen, video, PROMPT_WRITE.format(frames_note=""), QWEN_VIDEO_MODEL))
+    else:  # Qwen 3.8 vision on Nosana: 12 frames sampled from the recording + the last frame
+        frames = video_frames(video)
         note = f" (you get {len(frames)} frames in order, the last one is the final screen)"
         content = [{"type": "text", "text": PROMPT_WRITE.format(frames_note=note)}] + [_img(f) for f in frames]
         return chat_skill(content, use_nosana=True)
-    return parse_skill(text)
 
 
 def read_answer_key(video: Path) -> dict[str, float]:
     last = video_frames(video, n=0)[-1]
-    text = chat([{"role": "user", "content": [{"type": "text", "text": PROMPT_KEY}, _img(last)]}], max_tokens=300,
-                use_nosana=not qwen)
+    if qwen:
+        text = qwen_cloud.read_answer_key(qwen, last, PROMPT_KEY, QWEN_VIDEO_MODEL)
+    else:
+        text = chat([{"role": "user", "content": [{"type": "text", "text": PROMPT_KEY}, _img(last)]}], max_tokens=300,
+                    use_nosana=True)
     m = re.search(r"\{.*\}", text, re.S)
     raw = json.loads(m.group(0)) if m else {}
     return {k: round(float(str(v).replace(",", "")), 2) for k, v in raw.items()}
@@ -201,14 +221,9 @@ def shape(months: dict[str, float], key: dict[str, float]) -> str:
 
 
 def literal_totals(skill: dict, key: dict[str, float]) -> list[str]:
-    """A round fails if any answer-key total is typed into the skill (with and without thousands comma)."""
+    """A round fails if any answer-key total is typed into the skill, in any common spelling."""
     blob = skill["SKILL.md"] + "\n" + skill["scripts/run.py"]
-    hits = []
-    for v in key.values():
-        for s in {f"{v:.2f}", f"{v:,.2f}"}:
-            if re.search(r"(?<![\d.])" + re.escape(s) + r"(?![\d])", blob):
-                hits.append(s)
-    return hits
+    return sorted({m.group(0) for p in total_patterns(key) for m in re.finditer(p, blob)})
 
 
 # ---------------------------------------------------------------- Daytona

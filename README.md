@@ -13,7 +13,15 @@ Proven replaces the instruction sheet with a **recording**: do the task once on 
 - A study this August read 138,000 public skills: skills made by AI were almost 3 times as likely to depend on the author's own computer. The study only read them; it never ran one.
 - In 2016, about 1 in 5 genomics papers with Excel gene lists had gene names silently turned into dates by the software. Nothing crashed. The data was just wrong.
 
+**The demo task:** an NUS student club's monthly merch-sales report. The outgoing treasurer records it once (open the sales sheet, total each month, chart it); the next treasurer, and every other club, gets a skill instead of a how-to document. (Demo data is generated, not a real club's sales.)
+
 Other tools check whether a skill runs on another machine. **Proven checks whether it gets your answer.**
+
+### What's new here
+Recording-to-skill tools exist (Claude "Record a skill", Microsoft Skill Recorder), and so do skill testers and cross-OS repairers (agent-skill-eval, SkillBridge). Proven adds three things none of them do:
+1. **The recording is the grader.** The same video that writes the skill supplies the answer key (read off its last frame), so "works" means "gets the answer you got", not "didn't crash".
+2. **The fixer never sees the answer.** Repairs get errors and the *shape* of the result (which months came out), never the totals, and a skill that types a total in fails the round, so it can't pass by copying.
+3. **The field feeds the fixer.** After it's proven, a teammate's agent runs it on *their own* file via Alook. If that fails, the field report goes back into the repair loop, and the next round reruns everything plus the teammate's file on fresh computers.
 
 ## How it works
 
@@ -25,23 +33,36 @@ Other tools check whether a skill runs on another machine. **Proven checks wheth
    - **OLDER**: Python 3.11, pandas 1.5.3, numpy 1.26
    - **SMALLER MODEL**: an open Qwen model on Nosana reads only `SKILL.md` and writes its own code, a second, independent reader
 4. **Grade every month** against the recording's answer key, to the cent. A skill that types a total in literally fails the round.
-5. **Repair without seeing the answer.** The fixer gets error text, which months came out, and the input file's first lines, **never the totals**, so it can't copy them. Up to 3 repair rounds, then **PROVEN** or **NOT PROVEN**.
-6. **Share it.** At green, Proven's bot posts the skill and a proof card to the team channel on Alook. Bob's agent (a second agent on the same laptop) runs it on a fresh Daytona computer with his own copy of the file and replies with a field report that the board grades.
+5. **Repair without seeing the answer.** The fixer gets error text, which months came out, and the input file's first lines, **never the totals**, so it can't copy them. Up to 5 repair rounds, never going backwards (a repair that breaks a computer that already matched is reverted), then **PROVEN** or **NOT PROVEN**.
+6. **Share it, then listen.** At green, Proven's bot posts the skill and a proof card to the team channel on Alook. Bob's agent (a second agent on the same laptop) runs it on a fresh Daytona computer with his own copy of the file (semicolons, decimal commas) and replies with a field report that the board grades.
+7. **Field report back into the loop.** If Bob's run fails, his error and his file's first lines (never totals) go to the fixer, and every following round reruns the four tiles **plus Bob's file** on fresh computers until all five match.
 
 ## Sponsor usage (where to look in the code)
 
 | Sponsor | What it does in Proven | Code |
 |---|---|---|
 | **Daytona** | A fresh sandbox per tile, per round, from 3 images; uploads the skill and input, runs the script exactly as written, downloads the chart, deletes the sandbox. Custom images built as Daytona snapshots. Bob's field report runs on a fresh sandbox too. | `proven/core.py` → `new_sandbox()`, `run_in_sandbox()`, `TILES`; `proven/build_images.py` (snapshots); `proven/bob.py` |
-| **Qwen** (models) | Qwen vision model watches the recording and writes the skill (`write_skill`), reads the answer key off the last frame (`read_answer_key`), and writes every repair (`chat_skill` in the loop). Qwen Cloud (DashScope, OpenAI-compatible) is used automatically when `DASHSCOPE_API_KEY` is set, with native video input; otherwise the same Qwen family is served from Nosana. | `proven/core.py` → `chat()`, `write_skill()`, `read_answer_key()`, `chat_skill()`; `proven/loop.py` → repair step in `run()` |
+| **Qwen** (Qwen Cloud + open Qwen 3.8) | Qwen does all the thinking: it **watches the recording and writes the skill**, **reads the answer key off the last frame**, and **writes every repair**. Qwen Cloud (DashScope) is the production path with **native video input**: fully wired in `proven/qwen_cloud.py`, on automatically when `DASHSCOPE_API_KEY` is set. Today the same jobs ran on open **Qwen 3.8 27B (vision)** served from Nosana (see below). | `proven/qwen_cloud.py` → `write_skill_from_video()`, `read_answer_key()`, `chat()`; `proven/core.py` → `write_skill()`, `read_answer_key()`, `chat_skill()` |
 | **Nosana** | GPU deployment serving open **Qwen 3.8 27B** (`qwen3.8:27b`) behind an OpenAI-compatible endpoint. It is the SMALLER MODEL tile (reads only `SKILL.md`, writes its own code every round) and, in this build, the vision writer and repairer. Deployment ID and model are shown on the tile. | `proven/core.py` → `nosana = OpenAI(...)`, `smaller_model_code()`; `proven/loop.py` → `run_tile()` |
 | **Alook** | Proven's bot posts the proven skill + proof card to the team channel with `@alook/daemon use message --send --as @Proven`; Bob's Alook agent runs `proven/bob.py` and replies with a field report that the board grades. | `proven/loop.py` → `on_proven()`; `proven/bob.py`; `proven/server.py` → `grade_field()` |
+
+### Qwen Cloud: what's wired, and what ran instead
+Qwen Cloud's account verification takes 3 business days, so it could not be activated during the event. Following the organisers' guidance, the Qwen Cloud integration is built as a ready skeleton and the live demo runs the same jobs on an open Qwen model:
+
+| Job | Qwen Cloud (wired, `proven/qwen_cloud.py`) | What ran today |
+|---|---|---|
+| Recording → skill | whole screen recording as native video input (`video_url`, fps 2), `qwen3.7-plus` | Qwen 3.8 27B vision on Nosana, 12 frames sampled from the recording + the last frame |
+| Answer key | last frame → `{month: total}` | same, Qwen 3.8 27B vision on Nosana; matched the saved file exactly |
+| Repairs | `qwen3.7-plus`, thinking off | Qwen 3.8 27B on Nosana, thinking off (~10-60 s per repair) |
+| Second reader (SMALLER MODEL tile) | stays on Nosana by design: a different model from the writer | Qwen 3.8 27B on Nosana |
+
+Switching is one line in `.env` (`DASHSCOPE_API_KEY=`); the board's "writer" label always shows which one actually ran, and Nosana runs are never labelled as Qwen Cloud.
 
 ## Run it
 
 ```bash
 uv venv --python 3.12 && source .venv/bin/activate
-uv pip install "daytona[v0-sdk]>=2,<3" openai python-dotenv
+uv pip install -r requirements.txt
 cp .env.example .env            # fill in DAYTONA_API_KEY, NOSANA_ENDPOINT (and DASHSCOPE_API_KEY if you have Qwen Cloud)
 python proven/build_images.py   # once: builds the BARE and OLDER Daytona snapshots
 python proven/server.py         # open http://localhost:8787 and press Go (shift-click reuses the cached skill)
