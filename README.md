@@ -10,8 +10,8 @@ At NUS, how-to-do-a-task knowledge still travels as text files and step-by-step 
 
 Proven replaces the instruction sheet with a **recording**: do the task once on your screen, and Proven turns it into an **Agent Skill** (`SKILL.md` + a script) that a student's AI agent can run. Before it's sent out, Proven proves it on computers that aren't yours, because a skill that works on the author's laptop can fail elsewhere, or worse, **run fine and give the wrong answer**.
 
-- A study this August read 138,000 public skills: skills made by AI were almost 3 times as likely to depend on the author's own computer. The study only read them; it never ran one.
-- In 2016, about 1 in 5 genomics papers with Excel gene lists had gene names silently turned into dates by the software. Nothing crashed. The data was just wrong.
+- A study this August read 138,000 public skills: skills made by AI were almost 3 times as likely to depend on the author's own computer (12.8% vs 4.6% portability defects). The study only read them; it never ran one. ([Zhang et al., arXiv 2608.08453](https://arxiv.org/abs/2608.08453))
+- In 2016, about 1 in 5 genomics papers with Excel gene lists had gene names silently turned into dates and numbers by the software. Nothing crashed. The data was just wrong. ([Ziemann et al., Genome Biology 17:177](https://doi.org/10.1186/s13059-016-1044-7))
 
 **The demo task:** an NUS student club's monthly merch-sales report. The outgoing treasurer records it once (open the sales sheet, total each month, chart it); the next treasurer, and every other club, gets a skill instead of a how-to document. (Demo data is generated, not a real club's sales.)
 
@@ -46,6 +46,12 @@ Recording-to-skill tools exist (Claude "Record a skill", Microsoft Skill Recorde
 | **Nosana** | GPU deployment serving open **Qwen 3.8 27B** (`qwen3.8:27b`) behind an OpenAI-compatible endpoint. It is the SMALLER MODEL tile (reads only `SKILL.md`, writes its own code every round) and, in this build, the vision writer and repairer. Deployment ID and model are shown on the tile. | `proven/core.py` → `nosana = OpenAI(...)`, `smaller_model_code()`; `proven/loop.py` → `run_tile()` |
 | **Alook** | Proven's bot posts the proven skill + proof card to the team channel with `@alook/daemon use message --send --as @Proven`; Bob's Alook agent runs `proven/bob.py` and replies with a field report that the board grades. | `proven/loop.py` → `on_proven()`; `proven/bob.py`; `proven/server.py` → `grade_field()` |
 
+### Nosana: the deployment
+- Deployed from deploy.nosana.com with the official **Qwen Models** template, variant **Qwen 3.8 27B** (24 GB GPU), served by Ollama with an OpenAI-compatible API at `https://<deployment-id>.node.k8s.prd.nos.ci/v1`, model id `qwen3.8:27b`.
+- Thinking is turned off per request (`reasoning_effort: "none"`): with it on, a 400-token answer took 130 s; with it off, 2-3 s at ~56-64 tokens/s.
+- The same deployment reads images (vision), so it watches frames of the recording and reads the answer key off the last frame.
+- Code: `proven/core.py` → `nosana = OpenAI(base_url=<NOSANA_ENDPOINT>/v1)`, `chat(..., use_nosana=True)`, `smaller_model_code()`; the deployment ID is shown on the SMALLER MODEL tile.
+
 ### Qwen Cloud: what's wired, and what ran instead
 Qwen Cloud's account verification takes 3 business days, so it could not be activated during the event. Following the organisers' guidance, the Qwen Cloud integration is built as a ready skeleton and the live demo runs the same jobs on an open Qwen model:
 
@@ -70,12 +76,16 @@ python proven/server.py         # open http://localhost:8787 and press Go (shift
 
 Needs `ffmpeg` on the path (frames from the recording). Demo data is in `proven/data/` (generated for the demo: day-first sales file, Bob's semicolon copy, the answer key, and the recording).
 
+## Evidence from real runs
+`examples/` holds exported live runs (`proven/export_run.py`): the verdict, rounds, fresh Daytona computers used, the answer key read off the last frame, the full log (including what the fixer was given, with totals withheld), the first skill written from the recording, the final skill with its repair log, the last repair diff, Bob's field report and the Alook proof card.
+
 ## Honesty notes
 
 - No product code before the event; everything here was written on the day.
 - Bob's agent is a second agent on the same laptop.
 - The demo data is generated test data, not real sales.
-- If a fallback is used on stage (cached skill, saved answer key), the board says so.
+- If a fallback is used on stage (cached skill, saved answer key), the board's log says so.
+- The repair prompt includes a general checklist of common portability bugs (paths, libraries, versions, locale formats, silent wrong answers); it never includes the totals.
 
 ## License
 

@@ -77,7 +77,8 @@ def run_tile(t: dict, skill: dict, csv: bytes, key: dict) -> dict:
     try:
         if tid == "smaller":
             tile(tid, msg=f"Nosana {core.NOSANA_MODEL} reading the instructions…")
-            code = core.smaller_model_code(skill["SKILL.md"], "/tmp/run/sales.csv")
+            head = "\n".join(sample_rows(csv))
+            code = core.smaller_model_code(skill["SKILL.md"], "/tmp/run/sales.csv", head)
             run_skill = {"SKILL.md": skill["SKILL.md"], "scripts/run.py": code}
             tile(tid, msg="running the code it wrote…")
             r = core.run_in_sandbox({"id": "smaller", "snapshot": None}, run_skill, csv, on_created=bump_computers)
@@ -100,6 +101,13 @@ def run_tile(t: dict, skill: dict, csv: bytes, key: dict) -> dict:
          warn=warnings_of(r["output"]) if status == "amber" else "")
     return {"tid": tid, "ok": g["ok"], "months": months, "exit": r["exit"], "output": r["output"],
             "shape": core.shape(months, key)}
+
+
+def sample_rows(data: bytes) -> list[str]:
+    """Header + first rows + a few later rows: what an agent sees when it opens the file (no totals)."""
+    lines = data.decode(errors="replace").splitlines()
+    later = [l for l in lines[4:] if l[:2].isdigit() and int(l[:2]) > 12][:3]
+    return lines[:4] + later
 
 
 SETUP = {"bare": "Python 3.12, no extra libraries", "newer": "Python 3.14, pandas 2.3",
@@ -198,6 +206,9 @@ def run(video: Path | None, sales_csv: Path, use_cached_skill: bool = False):
             (final / "scripts" / "run.py").write_text(skill["scripts/run.py"])
             save()
             if bob_active:
+                alook_post(f"✅ PROVEN again, including Bob's file (semicolons, decimal commas), round {rnd}. "
+                           f"{STATE['computers']} fresh Daytona computers used. Updated skill: proven/out/skill/ "
+                           f"(repair log in SKILL.md). Thanks for the field report.")
                 return
             on_proven()
             rep = wait_field_report()
@@ -211,7 +222,7 @@ def run(video: Path | None, sales_csv: Path, use_cached_skill: bool = False):
                                  f"his file (first lines):\n{bhead}"}
             log("Bob's field report is red: " + (rep.get("error") or core.shape(rep.get("months", {}), key))[:120])
             bob_active = True
-            limit = rnd + 2  # up to 2 more rounds for the field report
+            limit = rnd + 3  # up to 3 more rounds for the field report
             results = [{"tid": t["id"], "ok": True} for t in core.TILES]
             lit = []
         elif rnd >= limit:
@@ -235,16 +246,14 @@ def run(video: Path | None, sales_csv: Path, use_cached_skill: bool = False):
         fb = feedback(results + ([bob_res] if bob_res and not bob_res["ok"] else []), field)
         if lit:
             fb += "\n\n### Integrity check\nThe skill contains a result value typed in literally. Remove it; compute everything from the input file."
-        lines = csv.decode(errors="replace").splitlines()
-        sample = lines[:4] + [l for l in lines[4:] if l[:2].isdigit() and int(l[:2]) > 12][:3]
-        fb += "\n\n### The input file the test computers got (header, first rows, and a few later rows)\n" + "\n".join(sample)
+        fb += "\n\n### The input file the test computers got (header, first rows, and a few later rows)\n" + "\n".join(sample_rows(csv))
         if bob_active:
             fb += "\nThe skill must work on BOTH files: detect the separator and the decimal mark."
         fb += regress_note
         fb = scrub_totals(fb, key)
         shapes = [f"{r['tid']}: {r['shape']}" for r in results if not r["ok"] and r.get("shape")]
         if bob_active:
-            shapes.append("bob: " + (bob_res["shape"] if bob_res else "field report failed"))
+            shapes.append("bob: " + (bob_res["shape"] if bob_res else "field report failed (" + (field or {}).get("feedback", "").split("error output: ")[-1][:80].replace("\n", " ") + ")"))
         log("fixer gets: " + " · ".join(shapes) + " · totals withheld")
         t = time.time()
         prompt = (core.PROMPT_REPAIR + "\n\n=== current SKILL.md ===\n" + skill["SKILL.md"] +
@@ -264,6 +273,9 @@ def run(video: Path | None, sales_csv: Path, use_cached_skill: bool = False):
     STATE["phase"], STATE["verdict"] = "done", "NOT PROVEN"
     log(f"NOT PROVEN after round {rnd}")
     save()
+    if bob_active:
+        alook_post(f"⚠️ RETRACTED: the skill I posted is NOT PROVEN for Bob's file after round {rnd}. "
+                   f"Don't use it on semicolon files yet.")
 
 
 FIELD_WAIT = 180
@@ -326,13 +338,27 @@ def on_proven():
             f"round {STATE['round']}. {ticks}\n"
             f"Skill: proven/out/skill/ (repo: github.com/patrick-steve/proven)\n"
             f"{env.get('ALOOK_BOB_HANDLE') or '@Bob'} please run: .venv/bin/python proven/bob.py from the repo folder and reply with your field report.")[:1000]
-    msg = OUT / "proof_card.txt"
-    msg.write_text(body)
+    ok = alook_post(body, card=True)
+    STATE["field"]["status"] = "posted" if ok else "post failed"
+    save()
+
+
+def alook_post(body: str, card: bool = False) -> bool:
+    """Post as Proven's bot to the team channel (Alook 'use message --send'). Returns True on success."""
+    from dotenv import dotenv_values
+    env = dotenv_values(core.ROOT.parent / ".env")
+    target, as_bot = env.get("ALOOK_CHANNEL"), env.get("ALOOK_PROVEN_HANDLE")
+    code_file = core.ROOT.parent / ".alook-code"
+    code = (env.get("ALOOK_ACCESS_CODE") or "").strip()
+    if not (target and as_bot and (code or code_file.exists())):
+        log("Alook not configured, post skipped")
+        return False
+    msg = OUT / ("proof_card.txt" if card else "alook_update.txt")
+    msg.write_text(body[:1000])
     auth = [] if code else ["--access-code-file", str(code_file)]
     r = subprocess.run(ALOOK + auth + ["message", "--send", "--target", target, "--as", as_bot, "--file", str(msg)],
                        capture_output=True, text=True, timeout=90,
                        env={**__import__("os").environ, **({"ALOOK_ACCESS_CODE": code} if code else {})})
     ok = '"success"' in r.stdout
-    log("Proven's agent posted the proof card to Alook" if ok else f"Alook post failed: {(r.stdout or r.stderr)[-200:]}")
-    STATE["field"]["status"] = "posted" if ok else "post failed"
-    save()
+    log(("Proven's agent posted to Alook: " + body[:60]) if ok else f"Alook post failed: {(r.stdout or r.stderr)[-200:]}")
+    return ok

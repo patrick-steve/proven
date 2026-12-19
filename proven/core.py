@@ -37,12 +37,13 @@ def writer_label() -> str:
     return f"Qwen Cloud · {QWEN_TEXT_MODEL}" if qwen else f"Qwen on Nosana · {NOSANA_MODEL}"
 
 
-def chat(messages, *, max_tokens=3000, use_nosana=False) -> str:
+def chat(messages, *, max_tokens=3000, use_nosana=False, temperature=None) -> str:
     if qwen and not use_nosana:
         return qwen_cloud.chat(qwen, messages, max_tokens=max_tokens, model=QWEN_TEXT_MODEL)
     else:
+        extra = {} if temperature is None else {"temperature": temperature}
         r = nosana.chat.completions.create(model=NOSANA_MODEL, messages=messages, max_tokens=max_tokens,
-                                           reasoning_effort="none")
+                                           reasoning_effort="none", **extra)
     return r.choices[0].message.content or ""
 
 
@@ -79,14 +80,23 @@ Format your answer exactly as:
 PROMPT_KEY = 'This is the last frame of a screen recording. Read the monthly totals shown. Reply with JSON only: {"YYYY-MM": number, ...}. No other text.'
 
 PROMPT_REPAIR = """A skill was run on fresh computers and failed. You get the skill (SKILL.md and scripts/run.py), and for each computer: its setup, the error output, and the shape of the result, e.g. "expected 3 months (Sep, Oct, Nov), got 11". You do not get the correct totals.
-Rewrite the skill so it works on every computer listed. Change as little as possible. Keep scripts/run.py short (under 80 lines) and complete. Never hard-code a date format: detect it from the values in the file (a first number above 12 means day-first), or make it an input that defaults to the recorder's. If a computer got more months than expected, day and month are probably being read in the wrong order. Use only the Python standard library unless a computer shows a library is installed. Never type a result value into the skill. The input file path is passed as the first command-line argument. Add one line per change to a `## Repair log` section in SKILL.md: which computer, what failed, what you changed. Output both files and nothing else: no analysis.
+Rewrite the skill so it works on every computer listed. Change as little as possible. Keep scripts/run.py short (under 80 lines) and complete. Before changing anything, go through this checklist of common portability bugs (general, not specific to this task):
+- Paths: hard-coded home folders or Desktop paths; the input path is the first command-line argument.
+- Libraries: imports that a bare computer may not have; prefer the Python standard library.
+- Library versions: behaviour that changed between versions (date parsing, deprecated arguments).
+- Locale and formats: date order (look at the values: a first number above 12 can only be a day), separators, decimal marks, encodings.
+- Silent wrong answers: if a computer got more or fewer groups than expected, the data is being read differently, not just crashing.
+Never hard-code a format the data can tell you: detect it from the values, or make it an input that defaults to the recorder's. Never type a result value into the skill. The input file path is passed as the first command-line argument. SKILL.md's `## Inputs` must state the file's date order (e.g. day/month/year) and separator explicitly, so another agent reading only SKILL.md gets it right. Add one line per change to a `## Repair log` section in SKILL.md: which computer, what failed, what you changed. Output both files and nothing else: no analysis.
 Format your answer exactly as:
 === SKILL.md ===
 <contents>
 === scripts/run.py ===
 <contents>"""
 
-PROMPT_READER = """You are an agent on a fresh Linux computer. Here is a skill's SKILL.md (its script is not included). Write one Python script that does what the skill says with the input file at `{path}`, and prints one line per month as `YYYY-MM,total`. Output only the script.
+PROMPT_READER = """You are an agent on a fresh Linux computer. Here is a skill's SKILL.md (its script is not included). Write one Python script that does what the skill says with the input file at `{path}`, and prints one line per month as `YYYY-MM,total`. Use only the Python standard library. Output only the script.
+
+You looked at the input file first; its first lines are:
+{head}
 
 {skill}"""
 
@@ -287,9 +297,9 @@ def run_in_sandbox(tile: dict, skill: dict, input_csv: bytes, on_created=None) -
             pass
 
 
-def smaller_model_code(skill_md: str, path: str) -> str:
-    text = chat([{"role": "user", "content": PROMPT_READER.format(path=path, skill=skill_md)}], max_tokens=2000,
-                use_nosana=True)
+def smaller_model_code(skill_md: str, path: str, head: str = "") -> str:
+    text = chat([{"role": "user", "content": PROMPT_READER.format(path=path, skill=skill_md, head=head)}], max_tokens=3000,
+                use_nosana=True, temperature=0)
     return _strip_fence(re.sub(r"^.*?(```)", r"\1", text, count=1, flags=re.S) if "```" in text else text)
 
 
