@@ -4,6 +4,14 @@
 
 Record a task once. Proven turns the recording into an AI agent skill, then runs it on fresh computers and fixes it until every machine gets the answer you got.
 
+> **Every lab has the same scene.** The teacher hands out a page of instructions that worked on their laptop. Twenty minutes in, half the room is stuck on the wrong Python version, a missing library, or a file that opens differently, and the TAs sprint from desk to desk fixing the same setup problems again and again. The worst failures don't even look like failures: in our test, one laptop ran the steps with no error and produced **11 months of sales instead of 3**. Proven catches that before class, not after the marks come back.
+
+### Impact at a glance
+- **5 of 5 live runs today ended PROVEN**, from one screen recording, including a student's file that broke the first proven version and was fixed from his field report.
+- **About 2 minutes** from one click to proven, on **13-18 fresh Daytona computers per run**, none of them the author's laptop.
+- **Caught what tests miss:** a skill that ran cleanly everywhere but gave the wrong answer, and a skill that had copied the answer into itself. Both failed, both were fixed blind.
+- **Who it's for:** teachers get proof before class; students get something that works on their own laptop (the thinking stays theirs); TAs get to teach instead of firefight. The same loop fits any team that hands a task to someone else, and any library of AI agent skills: a 2026 study of **138,133 public skills found 91.8% had at least one defect**.
+
 ![Proven board after a live run: PROVEN in round 3, including Bob's field report, 13 fresh Daytona computers](docs/board.png)
 
 *A real live run (19 Dec, 16:02): Qwen wrote the skill from the recording and read the answer key off its last frame; round 1 failed (the skill had typed in the totals); one blind repair later it was PROVEN on all four; Proven posted it to Alook; Bob's semicolon file broke it; his field report went to the fixer and round 3 was PROVEN again including Bob's file. 13 fresh Daytona computers, about 100 s from skill to final green. Full log and skills: [`examples/run_2026-12-19_1602_proven`](examples/run_2026-12-19_1602_proven). Earlier the same day, other runs from the same recording failed silently first (all four computers drew 11 months instead of 3); that skill is kept in `proven/data/pinned-skill/` for the stage demo.*
@@ -14,7 +22,7 @@ In an NUS lab, the teacher hands out a page of complex step-by-step instructions
 
 Proven replaces the instruction sheet with a **recording**: the teacher does the task once on screen, and Proven turns it into an **Agent Skill** (`SKILL.md` + a script) that each student's AI agent can run. Before it goes out, Proven proves it on computers that aren't the teacher's, because a skill that works on the author's laptop can fail elsewhere, or worse, **run fine and give the wrong answer**.
 
-- A study this August read 138,000 public skills: skills made by AI were almost 3 times as likely to depend on the author's own computer (12.8% vs 4.6% portability defects). The study only read them; it never ran one. ([Zhang et al., arXiv 2608.08453](https://arxiv.org/abs/2608.08453))
+- A study this August read 138,133 public agent skills: 91.8% had at least one defect. The study only read them; it never ran one. ([arXiv 2608.08453](https://arxiv.org/abs/2608.08453))
 - In 2016, about 1 in 5 genomics papers with Excel gene lists had gene names silently turned into dates and numbers by the software. Nothing crashed. The data was just wrong. ([Ziemann et al., Genome Biology 17:177](https://doi.org/10.1186/s13059-016-1044-7))
 
 **What the skill takes over, and what it doesn't:** the setup and the mechanical steps (library versions, file formats, paths) that keep TAs running between desks. The analysis and the understanding stay with the student, and the teacher gets proof that it works on students' setups before class, not during it.
@@ -84,10 +92,16 @@ uv venv --python 3.12 && source .venv/bin/activate
 uv pip install -r requirements.txt
 cp .env.example .env            # fill in DAYTONA_API_KEY, NOSANA_ENDPOINT (and DASHSCOPE_API_KEY if you have Qwen Cloud)
 python proven/build_images.py   # once: builds the BARE and OLDER Daytona snapshots
-python proven/server.py         # open http://localhost:8787 and press Go (shift-click reuses the cached skill)
+python proven/server.py         # board: http://localhost:8787 (Go; shift-click reuses the pinned skill)
+                                # pitch deck: http://localhost:8787/deck (F full screen, G starts the live run)
 ```
 
 Needs `ffmpeg` on the path (frames from the recording). Demo data is in `proven/data/` (generated for the demo: day-first sales file, Bob's semicolon copy, the answer key, and the recording).
+
+## What's next
+- **Any answer, not just a table:** grade files, charts and JSON read off the recording's final screen.
+- **A "proven on fresh computers" badge** for course materials and shared skill libraries, re-run whenever a library or OS update lands.
+- **Every student is a field report:** each failure on a real laptop feeds the next fix, so the skill gets sturdier the more it's used.
 
 ## Evidence from real runs
 `examples/` holds exported live runs (`proven/export_run.py`): the verdict, rounds, fresh Daytona computers used, the answer key read off the last frame, the full log (including what the fixer was given, with totals withheld), the first skill written from the recording, the final skill with its repair log, the last repair diff, Bob's field report and the Alook proof card.
