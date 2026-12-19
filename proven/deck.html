@@ -108,8 +108,26 @@ p{margin:0}
 .who p b{color:var(--ink);font-weight:600}
 
 /* --- demo --- */
-#demo{padding:0;background:#0e1013}
-#demo iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#demo{padding:3vh 2.4vw 2.4vh;justify-content:flex-start;gap:2.2vh}
+.now{display:grid;grid-template-columns:1fr auto;align-items:end;gap:3vw}
+.now h2{font-size:clamp(2rem,3.5vw,4.2rem);line-height:1.02;min-height:2.04em;display:flex;align-items:flex-end}
+.now h2 span{transition:opacity .35s var(--ease),transform .5s var(--ease)}
+.now h2 span.swap{opacity:0;transform:translateY(1.2vh)}
+.now .sub{font-size:clamp(1rem,1.35vw,1.55rem);color:var(--ink2);margin-top:.8vh;min-height:1.4em}
+.meter{text-align:right;white-space:nowrap}
+.meter .n{font:400 clamp(2.6rem,4.4vw,5.2rem)/.9 "Display";letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.meter small{display:block;font-size:clamp(.85rem,1.05vw,1.2rem);color:var(--mute);margin-top:.6vh}
+.steps{position:relative;display:grid;grid-template-columns:repeat(7,1fr)}
+.steps::before{content:"";position:absolute;left:7.14%;right:7.14%;top:.95vw;height:2px;background:#dddcd5}
+.steps .fill{position:absolute;left:7.14%;top:.95vw;height:2px;background:var(--green);width:0;transition:width .9s var(--ease)}
+.st{position:relative;text-align:center;font-size:clamp(.85rem,1.08vw,1.25rem);line-height:1.2;color:var(--mute);padding:0 .4vw}
+.st i{display:block;width:1.9vw;height:1.9vw;margin:0 auto 1vh;border-radius:50%;background:var(--paper);border:2px solid #cfcec6;position:relative;z-index:1;transition:all .5s var(--ease)}
+.st.done{color:var(--ink)} .st.done i{background:var(--green);border-color:var(--green)}
+.st.now{color:var(--ink);font-weight:600} .st.now i{border-color:var(--ink);background:var(--ink);animation:beat 1.1s ease-in-out infinite}
+.st.bad{color:var(--red);font-weight:600} .st.bad i{background:var(--red);border-color:var(--red)}
+@keyframes beat{50%{box-shadow:0 0 0 .7vw rgba(22,19,15,.12)}}
+.screen{position:relative;flex:1;border-radius:12px;overflow:hidden;background:#0e1013;box-shadow:0 2vh 5vh -2.5vh rgba(0,0,0,.5)}
+.screen iframe{position:absolute;left:0;top:0;width:125%;height:125%;border:0;transform:scale(.8);transform-origin:0 0}
 .live{position:fixed;left:2vw;bottom:2.4vh;z-index:20;display:none;align-items:center;gap:.7vw;font-size:clamp(.85rem,1vw,1.1rem);font-weight:600;
   background:var(--ink);color:var(--paper);border-radius:99px;padding:.9vh 1.1vw .9vh .9vw;box-shadow:0 1vh 3vh -1vh rgba(0,0,0,.5)}
 .live.show{display:flex}
@@ -214,7 +232,20 @@ body:hover .keys{opacity:1}
 
 <!-- 5 · demo -->
 <section class="slide" id="demo" data-steps="0">
-  <iframe id="board" title="Proven live board" src="about:blank"></iframe>
+  <div class="now">
+    <div><h2><span id="now-t">Press G to start the live run.</span></h2><p class="sub" id="now-s">One click: from the teacher's recording to a skill that works on every computer.</p></div>
+    <div class="meter"><div class="n" id="now-c">0</div><small>fresh computers used</small></div>
+  </div>
+  <div class="steps" id="steps"><div class="fill" id="fill"></div>
+    <div class="st"><i></i>Answer read<br>from the video</div>
+    <div class="st"><i></i>Skill written<br>from the video</div>
+    <div class="st"><i></i>Tested on 4<br>fresh computers</div>
+    <div class="st"><i></i>Fixed without<br>seeing the answer</div>
+    <div class="st"><i></i>PROVEN</div>
+    <div class="st"><i></i>Bob tries it<br>on his file</div>
+    <div class="st"><i></i>Fixed<br>for Bob</div>
+  </div>
+  <div class="screen"><iframe id="board" title="Proven live board" src="about:blank"></iframe></div>
 </section>
 
 <!-- 6 · impact -->
@@ -322,6 +353,37 @@ function watch(){
     if(s.phase==="done"||s.phase==="error")clearInterval(polling);
   }catch(e){}},1000);
 }
+/* plain-English narrator for the demo slide */
+let lastNow="";
+function story(s){
+  const L=(s.log||[]).map(l=>l.replace(/^\d\d:\d\d:\d\d\s+/,""));
+  const st=Array(7).fill(""); let cur=0, t="Press G to start the live run.", sub="One click: from the teacher's recording to a skill that works on every computer.";
+  const tiles=Object.values(s.tiles||{}); const bad=tiles.filter(x=>x.status&&x.status!=="green").length;
+  for(const l of L){
+    if(/reading the totals/.test(l)){cur=0;t="Reading the right answer off the video";sub="The last frame of the teacher's recording shows the totals. That's the answer key."}
+    else if(/answer key read|using saved file/.test(l)){st[0]="done";cur=1;t="Got the answer from the video";sub="Sep 1,276.87 · Oct 2,071.85 · Nov 2,260.40"}
+    else if(/watching the recording/.test(l)){cur=1;t="Qwen is watching the video and writing the skill";sub="The skill is the instructions plus a script an AI agent can run."}
+    else if(/using the skill|skill written/.test(l)){st[1]="done";cur=2;t="Skill written from the video";sub=/pinned/.test(l)?"This is the skill Qwen wrote from the recording earlier today.":"Now: does it work on computers that aren't mine?"}
+    else if(/^round \d+: five/.test(l)){st[6]="";cur=6;t="Testing again, now with Bob's file too";sub="5 brand-new computers, built from scratch."}
+    else if(/^round \d+: four/.test(l)){st[2]="";st[3]=st[3]==="now"?"done":st[3];cur=2;const r=l.match(/round (\d+)/)[1];t=`Round ${r}: testing on 4 brand-new computers`;sub="Bare Python · newer libraries · older libraries · a second AI reading only the instructions."}
+    else if(/FAILS: the skill contains a typed-in total/.test(l)){st[2]="bad";cur=3;t="Failed: the skill copied the answers into itself";sub="That's cheating, not a skill. Sending it back to be fixed."}
+    else if(/went backwards/.test(l)){cur=3;t="That fix made things worse, so it's thrown away";sub="Proven never goes backwards."}
+    else if(/^fixer gets/.test(l)){if(cur<5&&!/copied/.test(t)){st[2]="bad";cur=3;t=bad?`${bad} of 4 computers got the wrong answer`:"Not every computer got the right answer";sub="Qwen gets the errors, but never the answers, so it can't copy them."}}
+    else if(/repaired the skill/.test(l)){if(cur<5){st[3]="done";cur=2;t="Fixed. Testing again from scratch";sub="Every round uses brand-new computers."}else{cur=6;t="Fixed for Bob's file. Testing again";sub="Bob's file is now part of every test."}}
+    else if(/including Bob's file/.test(l)){for(let i=0;i<7;i++)st[i]=i===2||i===3||i===5?(st[i]==="bad"?"done":st[i]||"done"):"done";st[5]="done";cur=7;t="Fixed for Bob. Every computer gets the teacher's answer.";sub="No TA had to run to his desk."}
+    else if(/^PROVEN in round/.test(l)){st[0]=st[1]=st[2]=st[3]=st[4]="done";cur=5;t="PROVEN: every computer got the teacher's answer";sub="Posting it to the class on Alook…"}
+    else if(/waiting for Bob|Bob's agent is slow/.test(l)){cur=5;t="Shared with the class. Bob tries it on his own file";sub="Bob's file is saved with semicolons and decimal commas."}
+    else if(/Bob's field report is red/.test(l)){st[5]="bad";cur=6;t="Bob's file broke it";sub="Works on my machine, happening to a proven skill. His report goes straight to the fixer."}
+    else if(/^NOT PROVEN/.test(l)){st[4]="bad";cur=7;t="Not proven, so it won't be shared";sub="A retraction was posted to the class."}
+  }
+  document.querySelectorAll("#steps .st").forEach((el,i)=>{el.className="st "+(st[i]||(i===cur?"now":""))});
+  const lastDone=st.lastIndexOf("done");document.getElementById("fill").style.width=(Math.max(0,lastDone)/6*85.72)+"%";
+  document.getElementById("now-c").textContent=s.computers||0;
+  if(t!==lastNow){lastNow=t;const el=document.getElementById("now-t");el.classList.add("swap");setTimeout(()=>{el.textContent=t;el.classList.remove("swap")},280)}
+  document.getElementById("now-s").textContent=sub;
+}
+setInterval(async()=>{if(cur!==DEMO)return;try{story(await (await fetch("/state")).json())}catch(e){}},800);
+
 function key(e){
   if(e.key==="ArrowRight"||e.key===" "||e.key==="PageDown"||e.key==="Enter"){e.preventDefault();next()}
   else if(e.key==="ArrowLeft"||e.key==="PageUp"||e.key==="Backspace"){e.preventDefault();prev()}
