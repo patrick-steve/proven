@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Proven: works on my machine, fixed for yours</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:"Display";src:url(/static/fonts/serif.woff2) format("woff2");font-style:normal;font-display:block}
+@font-face{font-family:"Display";src:url(/static/fonts/serif-italic.woff2) format("woff2");font-style:italic;font-display:block}
+@font-face{font-family:"Text";src:url(/static/fonts/sans.woff2) format("woff2");font-weight:100 900;font-display:block}
+:root{
+  --paper:#fbfbf9; --paper2:#ececE7; --ink:#16130f; --ink2:#4a443b; --mute:#6f675b;
+  --green:#0b7a45; --green-soft:#d5eadb; --red:#c4321c; --red-soft:#f4d9d2;
+  --ease:cubic-bezier(.16,1,.3,1); --slow:1.1s;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);overflow:hidden}
+body{font-family:"Text",system-ui,sans-serif;font-feature-settings:"ss01","cv11";-webkit-font-smoothing:antialiased}
+::selection{background:var(--ink);color:var(--paper)}
+.serif{font-family:"Display",Georgia,serif;font-weight:400}
+em{font-style:italic;font-family:"Display",Georgia,serif}
+
+/* stage: every slide is a full-bleed scene */
+.slide{position:absolute;inset:0;padding:8vh 7vw;display:flex;flex-direction:column;justify-content:center;
+  opacity:0;visibility:hidden;filter:blur(14px);transform:scale(1.035);
+  transition:opacity .9s var(--ease),filter 1s var(--ease),transform 1.4s var(--ease),visibility 0s 1s}
+.slide.on{opacity:1;visibility:visible;filter:none;transform:none;transition:opacity .9s var(--ease),filter 1s var(--ease),transform 1.4s var(--ease)}
+.slide.past{transform:scale(.975)}
+.slide.on .drift{animation:drift 22s linear both}
+@keyframes drift{from{transform:scale(1)}to{transform:scale(1.03)}}
+
+/* staged reveals */
+[data-s]{opacity:0;transform:translateY(3.2vh);filter:blur(6px);
+  transition:opacity .9s var(--ease),transform 1.1s var(--ease),filter .9s var(--ease)}
+[data-s].in{opacity:1;transform:none;filter:none}
+.rise{display:block;overflow:hidden;padding-bottom:.08em}
+.rise>span{display:block;transform:translateY(105%);transition:transform 1.15s var(--ease)}
+.rise.in>span{transform:none}
+.rise[data-s]{opacity:1;filter:none;transform:none}
+
+h1,h2{margin:0;font-family:"Display",Georgia,serif;font-weight:400;letter-spacing:-.025em;line-height:.98;text-wrap:balance}
+h1{font-size:clamp(4rem,8.4vw,10rem)}
+h2{font-size:clamp(3rem,5.6vw,7rem)}
+p{margin:0}
+.lede{font-size:clamp(1.25rem,2.1vw,2.3rem);line-height:1.32;color:var(--ink2);max-width:52ch;text-wrap:pretty}
+.small{font-size:clamp(1rem,1.35vw,1.5rem);color:var(--mute);line-height:1.4}
+.green{color:var(--green)} .red{color:var(--red)}
+
+/* --- title & close: the strike --- */
+.strike{position:relative;display:inline-block;color:var(--ink)}
+.strike::after{content:"";position:absolute;left:-1%;right:-1%;top:56%;height:.075em;background:var(--red);
+  transform:scaleX(0);transform-origin:left;transition:transform .9s var(--ease)}
+.strike.cut{color:#9a9184;transition:color .9s var(--ease) .25s}
+.strike.cut::after{transform:scaleX(1)}
+.fixed{color:var(--green);font-style:italic}
+.sig{position:absolute;left:7vw;bottom:6vh;display:flex;gap:2.5vw;font-size:clamp(.95rem,1.2vw,1.35rem);color:var(--mute)}
+.sig b{color:var(--ink);font-weight:600}
+
+/* --- problem: the lab --- */
+.lab{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.25fr);gap:5vw;align-items:center;flex:1}
+.sheet{background:#fff;border-radius:6px;padding:4.2vh 2.6vw;box-shadow:0 2.4vh 6vh -2vh rgba(40,30,15,.28),0 .3vh .8vh rgba(40,30,15,.08);
+  transform:rotate(-2.2deg);font-size:clamp(.85rem,1.08vw,1.2rem);line-height:1.55;color:#3c372f}
+.sheet h3{margin:0 0 1.6vh;font:600 clamp(1rem,1.35vw,1.5rem)/1.2 "Text";color:var(--ink)}
+.sheet ol{margin:0;padding-left:1.3em}
+.sheet li{margin:.25vh 0}
+.sheet code{font-family:ui-monospace,monospace;font-size:.92em;background:var(--paper);padding:0 .3em;border-radius:3px}
+.room{position:relative}
+.desks{display:grid;grid-template-columns:repeat(8,1fr);gap:1.5vw 1.3vw}
+.desk{aspect-ratio:1.35;border-radius:8px;background:var(--paper2);position:relative;transition:background .6s var(--ease),transform .6s var(--ease)}
+.desk::after{content:"";position:absolute;left:22%;right:22%;top:22%;height:38%;border-radius:3px;background:rgba(22,19,15,.18);transition:background .6s}
+.desk.stuck{background:var(--red-soft)} .desk.stuck::after{background:var(--red)}
+.desk.ok{background:var(--green-soft)} .desk.ok::after{background:var(--green)}
+.ta{position:absolute;width:2.2vw;height:2.2vw;border-radius:50%;background:var(--ink);box-shadow:0 .8vh 1.6vh -.4vh rgba(0,0,0,.45);
+  transition:left .62s var(--ease),top .62s var(--ease),opacity .5s;opacity:0;left:0;top:0;z-index:2}
+.ta.on{opacity:1}
+.ta::after{content:"TA";position:absolute;inset:0;display:grid;place-items:center;color:var(--paper);font:700 .8vw "Text"}
+.legend{display:flex;gap:2.2vw;margin-top:2.6vh;font-size:clamp(.95rem,1.2vw,1.35rem);color:var(--ink2)}
+.legend i{display:inline-block;width:1em;height:1em;border-radius:3px;vertical-align:-.12em;margin-right:.45em}
+
+/* --- worse: the silent wrong answer --- */
+.months{display:grid;grid-template-columns:9vw repeat(12,1fr);gap:.7vw;align-items:center;margin-top:5vh;max-width:84vw}
+.months .lbl{font-size:clamp(.95rem,1.25vw,1.4rem);color:var(--ink2);font-weight:600}
+.m{height:7.5vh;border-radius:7px;background:var(--paper2);display:grid;place-items:center;font-size:clamp(.8rem,1.05vw,1.2rem);color:#8b8274;
+  transition:background .5s var(--ease),color .5s,transform .5s var(--ease)}
+.m.g{background:var(--green);color:#fff}
+.m.r{background:var(--red);color:#fff}
+.verdicts{display:grid;grid-template-columns:9vw 1fr;gap:.7vw;margin-top:2vh;max-width:84vw}
+.verdicts p{grid-column:2;font-size:clamp(.95rem,1.25vw,1.4rem);color:var(--ink2)}
+
+/* --- propose: the pipeline --- */
+.pipe{position:relative;margin-top:7vh;height:34vh}
+.rail{position:absolute;left:10%;right:10%;top:calc(1.15vw - 1.5px);height:3px;background:var(--ink);transform:scaleX(0);transform-origin:left;transition:transform 1.3s var(--ease)}
+.stn{position:absolute;top:0;width:16%;margin-left:-8%;text-align:center}
+.dot{width:2.3vw;height:2.3vw;margin:0 auto;border-radius:50%;background:var(--paper);border:3px solid var(--ink);transition:background .5s,border-color .5s,transform .7s var(--ease);transform:scale(.4)}
+.stn.in .dot{transform:scale(1);background:var(--ink)}
+.stn:last-of-type.in .dot{background:var(--green);border-color:var(--green)}
+.stn b{display:block;margin-top:2.2vh;font:400 clamp(1.4rem,2.15vw,2.5rem)/1.05 "Display";letter-spacing:-.015em}
+.stn span{display:block;margin-top:1vh;font-size:clamp(.85rem,1.08vw,1.2rem);line-height:1.38;color:var(--ink2)}
+.stn small{display:inline-block;margin-top:1.3vh;font-size:clamp(.75rem,.92vw,1rem);font-weight:600;letter-spacing:.02em;color:var(--mute);border:1px solid #d3d2ca;border-radius:99px;padding:.25vh .7vw}
+.thumb{width:100%;aspect-ratio:16/9;border-radius:5px;object-fit:cover;margin-top:1.8vh;box-shadow:0 1.2vh 3vh -1.2vh rgba(0,0,0,.4)}
+.stamp{position:absolute;right:0;top:-12vh;font:700 clamp(1.6rem,2.6vw,3rem)/1 "Text";letter-spacing:.08em;color:var(--green);border:.32vw solid var(--green);border-radius:10px;padding:1.2vh 1.3vw;transform:rotate(-7deg) scale(1.6);opacity:0;transition:transform .55s var(--ease),opacity .3s}
+.stamp.in{transform:rotate(-7deg) scale(1);opacity:1}
+
+/* --- helps: three people --- */
+.people{margin-top:6vh;display:flex;flex-direction:column;gap:0}
+.who{display:grid;grid-template-columns:16vw 1fr;align-items:baseline;gap:3vw;padding:3.2vh 0;border-top:1px solid #dddcd5}
+.who:last-child{border-bottom:1px solid #dddcd5}
+.who h3{margin:0;font:italic 400 clamp(2.2rem,3.8vw,4.6rem)/1 "Display";letter-spacing:-.02em}
+.who p{font-size:clamp(1.15rem,1.85vw,2.1rem);line-height:1.3;color:var(--ink2);text-wrap:pretty}
+.who p b{color:var(--ink);font-weight:600}
+
+/* --- demo --- */
+#demo{padding:0;background:#0e1013}
+#demo iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.live{position:fixed;left:2vw;bottom:2.4vh;z-index:20;display:none;align-items:center;gap:.7vw;font-size:clamp(.85rem,1vw,1.1rem);font-weight:600;
+  background:var(--ink);color:var(--paper);border-radius:99px;padding:.9vh 1.1vw .9vh .9vw;box-shadow:0 1vh 3vh -1vh rgba(0,0,0,.5)}
+.live.show{display:flex}
+.live i{width:.75vw;height:.75vw;border-radius:50%;background:#f2b136;animation:pulse 1.2s ease-in-out infinite}
+.live.ok i{background:#3ccf7d;animation:none}
+@keyframes pulse{50%{opacity:.35}}
+
+/* --- impact --- */
+.facts{margin-top:5.5vh;display:grid;grid-template-columns:1fr 1fr;gap:5vh 5vw;max-width:86vw}
+.fact .n{font:400 clamp(3.6rem,7vw,8.4rem)/.9 "Display";letter-spacing:-.03em;font-variant-numeric:lining-nums tabular-nums}
+.fact p{margin-top:1.4vh;font-size:clamp(1.05rem,1.55vw,1.75rem);line-height:1.32;color:var(--ink2);max-width:30ch;text-wrap:pretty}
+.fact p b{color:var(--ink);font-weight:600}
+.src{margin-top:4.5vh}
+
+/* --- sponsors --- */
+.spons{margin-top:5vh}
+.sp{display:grid;grid-template-columns:22vw 1fr;gap:3vw;align-items:baseline;padding:2.6vh 0;position:relative}
+.sp::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:#dddcd5;transform:scaleX(0);transform-origin:left;transition:transform 1.1s var(--ease)}
+.sp.in::before{transform:scaleX(1)}
+.sp h3{margin:0;font:600 clamp(2rem,3.4vw,4rem)/1 "Text";letter-spacing:-.03em}
+.sp p{font-size:clamp(1.1rem,1.7vw,1.95rem);line-height:1.3;color:var(--ink2);text-wrap:pretty}
+.sp p b{color:var(--ink);font-weight:600}
+
+/* chrome */
+.bar{position:fixed;left:0;bottom:0;height:3px;background:var(--ink);transition:width .8s var(--ease);z-index:30}
+#demo.on ~ .bar{background:#3ccf7d}
+.keys{position:fixed;right:1.6vw;bottom:1.6vh;font-size:.8rem;color:#b3aa9b;z-index:30;opacity:0;transition:opacity .4s}
+body:hover .keys{opacity:1}
+.still *,.still *::before,.still *::after{transition:none!important;animation:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01s!important;animation:none!important}}
+</style></head>
+<body>
+
+<!-- 0 · title -->
+<section class="slide" data-steps="2">
+  <div class="drift">
+    <h1><span class="strike" id="t-strike">It works on my machine.</span></h1>
+    <h1 class="fixed" data-s="1">Fixed for yours.</h1>
+  </div>
+  <div class="sig" data-s="2"><b>Proven</b><span>Record a task once. Get a skill that's proven on computers that aren't yours.</span></div>
+</section>
+
+<!-- 1 · problem -->
+<section class="slide" data-steps="3">
+  <h2 class="rise in"><span>One page of instructions.</span></h2>
+  <h2 class="rise" data-s="2"><span class="red">Half the room stuck.</span></h2>
+  <div class="lab" style="margin-top:5vh">
+    <div class="sheet" data-s="1">
+      <h3>Lab 4 · Monthly sales summary</h3>
+      <ol>
+        <li>Install Python 3.12 and <code>pandas</code> 2.x</li>
+        <li>Download <code>sales.csv</code> from the course page</li>
+        <li>Open it; check the date column is day-first</li>
+        <li>Parse the dates, group the rows by month</li>
+        <li>Sum <code>amount</code> per month, round to cents</li>
+        <li>Plot the totals as a bar chart, save as PNG</li>
+        <li>Check: September should be 1,276.87</li>
+        <li>If your dates look wrong, see the FAQ (page 3)</li>
+        <li>Ask a TA if it still doesn't work</li>
+      </ol>
+    </div>
+    <div class="room">
+      <div class="desks" id="desks"></div>
+      <div class="ta" id="ta"></div>
+      <div class="legend" data-s="3"><span><i style="background:var(--red)"></i>stuck</span><span><i style="background:var(--green)"></i>working</span><span><i style="background:var(--ink);border-radius:50%"></i>a TA, running desk to desk</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 · worse -->
+<section class="slide" data-steps="3">
+  <h2 class="rise in"><span>Worse: it runs fine,</span></h2>
+  <h2 class="rise" data-s="1"><span>and gives the <em class="red">wrong answer.</em></span></h2>
+  <div class="months" data-s="2" id="months"></div>
+  <div class="verdicts" data-s="2"><p>Same steps, same file, a different laptop. The dates were read month-first: <b>11 months instead of 3. No error.</b></p></div>
+  <p class="small" data-s="3" style="margin-top:5vh;max-width:70ch">In 2016, about 1 in 5 genomics papers with Excel gene lists had gene names silently turned into dates. Nothing crashed. The data was just wrong.</p>
+</section>
+
+<!-- 3 · propose -->
+<section class="slide" data-steps="6">
+  <h2 class="rise in"><span>Record it once. <em class="green">Prove it everywhere.</em></span></h2>
+  <div class="pipe">
+    <div class="rail" id="rail"></div>
+    <div class="stn" data-s="1" style="left:10%"><div class="dot"></div><b>Record</b><span>The teacher does the task once on screen.</span><img class="thumb" id="frame" src="/static/frame.jpg" alt="Last frame of the recording: the monthly totals in a spreadsheet"></div>
+    <div class="stn" data-s="2" style="left:30%"><div class="dot"></div><b>Write</b><span>Qwen watches it and writes an AI skill. It reads the answer off the last frame.</span><small>Qwen · Nosana</small></div>
+    <div class="stn" data-s="3" style="left:50%"><div class="dot"></div><b>Run</b><span>On fresh computers set up differently, plus a second agent reading only the instructions.</span><small>Daytona</small></div>
+    <div class="stn" data-s="4" style="left:70%"><div class="dot"></div><b>Fix, blind</b><span>Wrong answer? Qwen repairs it without ever seeing the totals. Rerun from scratch.</span><small>Qwen · Daytona</small></div>
+    <div class="stn" data-s="5" style="left:90%"><div class="dot"></div><b>Share</b><span>Proven skills go to the class. Each student's report feeds the next fix.</span><small>Alook</small></div>
+    <div class="stamp" data-s="6">PROVEN</div>
+  </div>
+</section>
+
+<!-- 4 · helps -->
+<section class="slide" data-steps="3">
+  <h2 class="rise in"><span>Who it helps.</span></h2>
+  <div class="people">
+    <div class="who" data-s="1"><h3>Teachers</h3><p>Record the task once. Get <b>proof it works on students' setups before class</b>, not a queue of raised hands during it.</p></div>
+    <div class="who" data-s="2"><h3>Students</h3><p>Get a skill that <b>works on their own laptop</b>. Setup, versions and file formats are handled; the thinking stays theirs.</p></div>
+    <div class="who" data-s="3"><h3>TAs</h3><p>Stop running desk to desk fixing installs. <b>Spend the lab teaching.</b></p></div>
+  </div>
+</section>
+
+<!-- 5 · demo -->
+<section class="slide" id="demo" data-steps="0">
+  <iframe id="board" title="Proven live board" src="about:blank"></iframe>
+</section>
+
+<!-- 6 · impact -->
+<section class="slide" data-steps="4">
+  <h2 class="rise in"><span>What it did <em>today.</em></span></h2>
+  <div class="facts">
+    <div class="fact" data-s="1"><div class="n"><span class="green">5</span> of 5</div><p>live runs from the same recording ended <b>PROVEN</b>, including a student's file that broke the first proven version.</p></div>
+    <div class="fact" data-s="2"><div class="n">~2 min</div><p>from one click to proven, including <b>catching a skill that had copied the answer</b> into itself.</p></div>
+    <div class="fact" data-s="3"><div class="n" id="comp">13</div><p><b>fresh computers</b> in the last run, each built from scratch and deleted after. Not one of them is my laptop.</p></div>
+    <div class="fact" data-s="4"><div class="n">91.8%</div><p>of <b>138,133 public agent skills</b> had at least one defect. That study read them. <b>Proven runs them.</b></p></div>
+  </div>
+  <p class="small src" data-s="4">arXiv 2608.08453 (2026) · Ziemann et al., Genome Biology 2016</p>
+</section>
+
+<!-- 7 · sponsors -->
+<section class="slide" data-steps="4">
+  <h2 class="rise in"><span>Built on</span></h2>
+  <div class="spons">
+    <div class="sp" data-s="1"><h3>Daytona</h3><p><b>A fresh computer for every check, every round</b>, each set up differently and deleted after. "Not my machine" becomes a button.</p></div>
+    <div class="sp" data-s="2"><h3>Qwen</h3><p><b>Watches the recording</b>, writes the skill, reads the answer key off the last frame, and repairs it blind. Qwen Cloud path built in.</p></div>
+    <div class="sp" data-s="3"><h3>Nosana</h3><p><b>GPUs serving open Qwen 3.8</b> for every model call: the writer, the fixer and the second reader.</p></div>
+    <div class="sp" data-s="4"><h3>Alook</h3><p><b>The class channel.</b> Proven posts the proven skill; a student's agent runs it and posts the field report that feeds the next fix.</p></div>
+  </div>
+</section>
+
+<!-- 8 · close -->
+<section class="slide" data-steps="2">
+  <div class="drift">
+    <h1><span class="strike cut-later" id="c-strike">It works on my machine.</span></h1>
+    <h1 class="fixed" data-s="1">Fixed for yours.</h1>
+  </div>
+  <div class="sig" data-s="2"><b>This is Proven.</b><span>github.com/patrick-steve/proven</span><span>MIT</span></div>
+</section>
+
+<div class="live" id="live"><i></i><span id="live-t">live run</span></div>
+<div class="bar" id="bar"></div>
+<div class="keys">→ next · ← back · G start run · F full screen</div>
+
+<script>
+if(location.search.includes("still"))document.documentElement.classList.add("still");
+const slides=[...document.querySelectorAll(".slide")];
+let cur=0, step=0;
+const DEMO=slides.findIndex(s=>s.id==="demo");
+
+/* desks for the lab scene */
+const desks=document.getElementById("desks");
+for(let i=0;i<40;i++){const d=document.createElement("div");d.className="desk";desks.appendChild(d)}
+const STUCK=[1,3,4,6,9,10,12,15,17,18,20,22,25,27,28,30,33,35,36,38,39];
+let taTimer=null;
+function lab(n){
+  const ds=[...desks.children];
+  ds.forEach((d,i)=>{d.classList.toggle("stuck",n>=2&&STUCK.includes(i));d.classList.toggle("ok",n>=2&&!STUCK.includes(i))});
+  const ta=document.getElementById("ta");
+  clearInterval(taTimer);ta.classList.toggle("on",n>=3);
+  if(n>=3){let k=0;const hop=()=>{const d=ds[STUCK[(k*7)%STUCK.length]];ta.style.left=(d.offsetLeft+d.offsetWidth/2-ta.offsetWidth/2)+"px";ta.style.top=(d.offsetTop+d.offsetHeight/2-ta.offsetHeight/2)+"px";k++};hop();taTimer=setInterval(hop,900)}
+}
+
+/* months strip: expected vs what came out */
+const M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const months=document.getElementById("months");
+months.innerHTML='<div class="lbl">Expected</div>'+M.map((m,i)=>`<div class="m" data-e="${i>=8&&i<=10?1:0}">${m}</div>`).join("")
+  +'<div class="lbl">Got</div>'+M.map((m,i)=>`<div class="m" data-w="${i<=10?1:0}">${m}</div>`).join("");
+let monthTimers=[];
+function strip(n){
+  monthTimers.forEach(clearTimeout);monthTimers=[];
+  const e=[...months.querySelectorAll("[data-e]")],w=[...months.querySelectorAll("[data-w]")];
+  e.forEach(x=>x.classList.remove("g"));w.forEach(x=>x.classList.remove("r"));
+  if(n<2)return;
+  e.forEach(x=>{if(x.dataset.e==="1")monthTimers.push(setTimeout(()=>x.classList.add("g"),350))});
+  w.forEach((x,i)=>{if(x.dataset.w==="1")monthTimers.push(setTimeout(()=>x.classList.add("r"),900+i*110))});
+}
+
+function render(){
+  slides.forEach((s,i)=>{s.classList.toggle("on",i===cur);s.classList.toggle("past",i<cur)});
+  const s=slides[cur];
+  s.querySelectorAll("[data-s]").forEach(el=>el.classList.toggle("in",+el.dataset.s<=step));
+  // per-scene moments
+  const ts=document.getElementById("t-strike");ts.classList.toggle("cut",cur===0&&step>=1);
+  const cs=document.getElementById("c-strike");
+  if(cur===slides.length-1){cs.classList.remove("cut");requestAnimationFrame(()=>setTimeout(()=>cs.classList.add("cut"),500))}
+  if(cur===1)lab(step);else clearInterval(taTimer);
+  if(cur===2)strip(step);
+  if(cur===3)document.getElementById("rail").style.transform=`scaleX(${Math.min(1,Math.max(0,(step-1)/4))})`;
+  // live board only loads when needed
+  const fr=document.getElementById("board");
+  if(cur===DEMO&&fr.src==="about:blank")fr.src="/#2";
+  document.getElementById("bar").style.width=((cur+1)/slides.length*100)+"%";
+  location.hash=cur+"."+step;
+}
+function next(){const n=+slides[cur].dataset.steps;if(step<n)step++;else if(cur<slides.length-1){cur++;step=0}render()}
+function prev(){if(step>0)step--;else if(cur>0){cur--;step=+slides[cur].dataset.steps}render()}
+
+/* live run: start from anywhere, watch from the corner */
+let polling=null;
+function startRun(fresh){fetch(fresh?"/go":"/go?cached",{method:"POST"});watch()}
+function watch(){
+  const live=document.getElementById("live"),t=document.getElementById("live-t");live.classList.add("show");
+  clearInterval(polling);
+  polling=setInterval(async()=>{try{
+    const s=await (await fetch("/state")).json();
+    const bob=(s.log||[]).some(l=>l.includes("including Bob"));
+    live.classList.toggle("ok",s.verdict==="PROVEN");
+    t.textContent=s.verdict==="PROVEN"?(bob?"PROVEN again, including Bob's file":"PROVEN · waiting for Bob"):`live run · round ${s.round||1}`;
+    document.getElementById("comp").textContent=s.computers||13;
+    if(s.phase==="done"||s.phase==="error")clearInterval(polling);
+  }catch(e){}},1000);
+}
+function key(e){
+  if(e.key==="ArrowRight"||e.key===" "||e.key==="PageDown"||e.key==="Enter"){e.preventDefault();next()}
+  else if(e.key==="ArrowLeft"||e.key==="PageUp"||e.key==="Backspace"){e.preventDefault();prev()}
+  else if(e.key==="g"||e.key==="G")startRun(false);
+  else if(e.key==="n"||e.key==="N")startRun(true);
+  else if(e.key==="f"||e.key==="F"){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}
+  else if(e.key==="d"||e.key==="D"){cur=DEMO;step=0;render()}
+  else if(/^[1-9]$/.test(e.key)){cur=Math.min(slides.length-1,+e.key-1);step=0;render()}
+}
+document.addEventListener("keydown",key);
+document.addEventListener("click",e=>{if(cur!==DEMO)next()});
+/* keep the clicker working when the board has focus */
+document.getElementById("board").addEventListener("load",function(){
+  try{this.contentWindow.addEventListener("keydown",e=>{if(!/^[123gG]$/.test(e.key))key(e)},true)}catch(_){}
+});
+/* the real last frame of the recording */
+fetch("/state").then(r=>r.json()).then(s=>{if(s.frame)document.getElementById("frame").src="data:image/jpeg;base64,"+s.frame;
+  if(s.computers)document.getElementById("comp").textContent=s.computers}).catch(()=>{});
+const h=location.hash.slice(1).split(".");if(h[0]){cur=Math.min(slides.length-1,+h[0]||0);step=+h[1]||0}
+document.fonts.ready.then(()=>requestAnimationFrame(render));
+</script>
+</body></html>

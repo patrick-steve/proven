@@ -66,6 +66,14 @@ class H(BaseHTTPRequestHandler):
                 grade_field()
                 body = json.dumps(loop.STATE).encode()
             self._send(body)
+        elif self.path.split("?")[0] in ("/deck", "/deck/"):
+            self._send((core.ROOT / "deck.html").read_bytes(), "text/html; charset=utf-8")
+        elif self.path.startswith("/static/"):
+            f = (core.ROOT / "static" / self.path[len("/static/"):].split("?")[0]).resolve()
+            if not str(f).startswith(str((core.ROOT / "static").resolve())) or not f.is_file():
+                self.send_response(404); self.end_headers(); return
+            types = {".woff2": "font/woff2", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml"}
+            self._send(f.read_bytes(), types.get(f.suffix, "application/octet-stream"))
         else:
             self._send((core.ROOT / "board.html").read_bytes(), "text/html; charset=utf-8")
 
